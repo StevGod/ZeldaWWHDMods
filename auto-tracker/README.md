@@ -38,8 +38,8 @@ only through its flag is ticked when you next stand in its stage.
 The Great Sea keeps its chest flags per room, so many sea chests (lookout platforms, rafts, cannons) share a flag with a
 chest in another room. The dump tool keeps those with their room number (`room` in `chest_table.json`), and the chest hook
 matches stage, room and flag. They are collected the moment the game opens them (the flag alone cannot tell the rooms
-apart). Chests that share a flag in the same room cannot be told apart and are left out, and so are entries that are
-not chests; the dump lists both with the reason.
+apart). Chests that share a flag in the same room are told apart by their actor parameters (`dev/confirmed_chests.json`);
+the dump lists the chests it cannot read, with the reason, and those are added by hand from the in-game log.
 
 ### Building the table (developers)
 
@@ -50,7 +50,9 @@ python3 dev/dump_chest_table.py <extracted game folder> --out chest_table.json
 python3 dev/gen_chest_table.py chest_table.json
 ```
 
-Until a dump has been run the header holds the six bosses only, and chests are matched from nothing.
+The finished table is already in the repository (169 chests, the 6 bosses, the confirmed events and the sunken treasures) and
+is compiled into `mod.elf`, so players run nothing. Run the two commands only when the table has to change (new game files,
+or an addition to `dev/confirmed_chests.json`, `dev/confirmed_events.json` or `dev/sunken_treasures.json`), then rebuild.
 
 ## The panel in the game
 
