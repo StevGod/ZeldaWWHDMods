@@ -1,5 +1,6 @@
 #include "chest_tracker.h"
 #include "wwhd_guest.h"
+#include "collected.h"
 
 #define CHEST_VTABLE_ADDRESS 0x1003FE44u
 
@@ -57,24 +58,26 @@ void chest_tracker_on_open(void* chest)
     reward_id = (u8)(home_rotation_z >> 8);
     home_room = *(volatile u8*)(base + CHEST_HOME_ROOM_OFFSET);
 
-    wwhd_log("Chest opened");
-    wwhd_log_hex("Chest vtable", vtable);
-    wwhd_log_hex("Chest parameters", parameters);
-    wwhd_log_hex("Chest process ID", process_id);
+    wwhd_log("[chest] Chest opened (raw actor data follows)");
+    wwhd_log_hex("[chest] Chest vtable", vtable);
+    wwhd_log_hex("[chest] Chest parameters", parameters);
+    wwhd_log_hex("[chest] Chest process ID", process_id);
 
-    wwhd_log_float("Chest home X",
+    wwhd_log_float("[chest] Chest home X",
         read_f32((const void*)(base + CHEST_HOME_X_OFFSET)));
 
-    wwhd_log_float("Chest home Y",
+    wwhd_log_float("[chest] Chest home Y",
         read_f32((const void*)(base + CHEST_HOME_Y_OFFSET)));
 
-    wwhd_log_float("Chest home Z",
+    wwhd_log_float("[chest] Chest home Z",
         read_f32((const void*)(base + CHEST_HOME_Z_OFFSET)));
 
-    wwhd_log_hex("Chest home rotation Z", home_rotation_z);
-    wwhd_log_hex("Chest home room", home_room);
-    wwhd_log_hex("Chest reward ID", reward_id);
+    wwhd_log_hex("[chest] Chest home rotation Z", home_rotation_z);
+    wwhd_log_hex("[chest] Chest home room", home_room);
+    wwhd_log_hex("[chest] Chest reward ID", reward_id);
 
     if (reward_id == INVALID_REWARD_ID)
-        wwhd_log("Chest reward ID is invalid");
+        wwhd_log("[chest] Chest reward ID is invalid");
+
+    collected_note_chest(parameters, reward_id, (signed char)home_room);
 }

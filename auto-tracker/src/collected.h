@@ -1,0 +1,39 @@
+#ifndef AUTO_TRACKER_COLLECTED_H
+#define AUTO_TRACKER_COLLECTED_H
+
+#include <stdbool.h>
+
+/*
+ * Which checks the player has already done, learned from the game with no help from the player.
+ *
+ * chest_table.h (built into the mod, the same for every region) says where each chest is kept: its stage and save
+ * flag. A chest the game opens is collected on the spot (the chest hook calls collected_note_chest), and so is any
+ * chest whose flag is set in the stage being played, or a boss whose heart container flag is set. Collected checks are
+ * kept in collected.bin so they stay collected in other stages and next time.
+ *
+ * The item a chest held when it opened is remembered too: a treasure chart, Tingle statue, letter or dungeon small key
+ * found in a chest is an item the save cannot show later (the game spends keys), so the logic can use it as a known item.
+ */
+
+/* True when at least one check can be detected. */
+bool collected_ready(void);
+
+/* Reads the save flags and updates the collected set; true when it changed. Cheap when nothing changed. */
+bool collected_update(void);
+
+/* True when logic location l is collected. */
+bool collected_is(unsigned int l);
+
+unsigned int collected_count(void);
+
+/* Raises the known items by those found in collected chests. Called with the arrays the save scan produced. */
+void collected_apply_items(short* sure, short* most);
+
+/* The game opened a chest (chest_tracker.c): logs how its stage, room, flag and item compare with the table. */
+void collected_note_chest(unsigned int params, unsigned int reward, int room);
+
+/* Forget everything collected (a new file, or the option "Reset collected checks"). */
+void collected_note_salvage(unsigned int save_number, int room);
+void collected_reset(void);
+
+#endif

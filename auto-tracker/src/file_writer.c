@@ -1,5 +1,6 @@
 #include "file_writer.h"
 #include "wwhd_guest.h"
+#include "checks.h"
 
 #define JSON_BUFFER_SIZE 1024
 
@@ -239,4 +240,78 @@ int file_writer_write_disconnected(void) {
         json,
         sizeof(json) - 1
     ) > 0;
+}
+
+#define CHECKS_JSON_SIZE 32768
+
+static bool append_json_string(
+    char* buffer,
+    unsigned int capacity,
+    unsigned int* length,
+    const char* text
+) {
+    if (!append_text(buffer, capacity, length, "\"")) return false;
+
+    while (*text) {
+        char piece[3] = {0, 0, 0};
+
+        if (*text == '"' || *text == '\\') {
+            piece[0] = '\\';
+            piece[1] = *text;
+        } else {
+            piece[0] = *text;
+        }
+        if (!append_text(buffer, capacity, length, piece)) return false;
+        text++;
+    }
+
+    return append_text(buffer, capacity, length, "\"");
+}
+
+int file_writer_write_checks(void) {
+    static char* json;
+    unsigned int length = 0;
+    unsigned int l;
+    bool first = true;
+
+    if (json == 0) {
+        json = (char*)wwhd_malloc(CHECKS_JSON_SIZE);
+        if (json == 0) {
+            return 0;
+        }
+    }
+    json[0] = '\0';
+
+    if (!append_text(json, CHECKS_JSON_SIZE, &length, "{\"available\":") ||
+        !append_uint(json, CHECKS_JSON_SIZE, &length, checks_available()) ||
+        !append_text(json, CHECKS_JSON_SIZE, &length, ",\"possible\":") ||
+        !append_uint(json, CHECKS_JSON_SIZE, &length, checks_possible()) ||
+        !append_text(json, CHECKS_JSON_SIZE, &length, ",\"total\":") ||
+        !append_uint(json, CHECKS_JSON_SIZE, &length, checks_total()) ||
+        !append_text(json, CHECKS_JSON_SIZE, &length, ",\"checks\":[")) {
+        return 0;
+    }
+
+    for (l = 0; l < LG_LOCS; l++) {
+        unsigned int check = checks_state(l);
+
+        if (check == CHECK_UNAVAILABLE) {
+            continue;
+        }
+        if (!first && !append_text(json, CHECKS_JSON_SIZE, &length, ",")) return 0;
+        first = false;
+
+        if (!append_text(json, CHECKS_JSON_SIZE, &length, "{\"name\":") ||
+            !append_json_string(json, CHECKS_JSON_SIZE, &length, logic_location_name(l)) ||
+            !append_text(json, CHECKS_JSON_SIZE, &length, ",\"region\":") ||
+            !append_json_string(json, CHECKS_JSON_SIZE, &length, logic_region_name(lg_loc_region[l])) ||
+            !append_text(json, CHECKS_JSON_SIZE, &length,
+                         check == CHECK_AVAILABLE ? ",\"state\":\"available\"}" : ",\"state\":\"possible\"}")) {
+            return 0;
+        }
+    }
+
+    if (!append_text(json, CHECKS_JSON_SIZE, &length, "]}")) return 0;
+
+    return wwhd_file_write("tracker_checks.json", json, length) > 0;
 }

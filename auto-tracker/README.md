@@ -1,38 +1,193 @@
-
-# Wind Waker HD AutoTracker
+# Wind Waker HD Auto Tracker
 
 A guest mod for The Legend of Zelda: The Wind Waker HD Recompiled.
 
-## Purpose
+It reads the save you are playing, works out which randomizer checks your items open up, and shows them in a panel on
+screen. It also writes the same information to JSON files for the WWHD AutoTracker application.
 
-The AutoTracker reads live game state and makes it available to the existing WWHD AutoTracker application.
+## Collected checks tick themselves off
 
-The intended integration is:
+Nothing to run, no setup and no second window. Install the mod and play:
 
-1. Read inventory and relevant game state from the running game.
-2. Write the state to the mod's private data directory.
-3. Allow the Python AutoTracker application to consume that data.
-4. Update the tracker using the existing spoiler and location logic.
+- **A chest you open is collected on the spot.** The mod hooks the game's chest opening, looks the chest up in a table
+  that is built into the mod (its stage and save flag), and drops that check from the panel. A chest whose flag is set
+  in the stage you are standing in counts too, and so does a boss whose heart container flag is set.
+- **It is remembered.** Collected checks are kept in `collected.bin` in the mod's data folder, so they stay gone in every
+  stage and next time. A new save file clears them; **Reset collected checks** (Settings, Mods) clears them on demand.
+- **It learns items from the chests you open.** The save cannot show treasure charts, Tingle statues, letters, the Blue
+  Chu Jelly, or the small keys a dungeon has already spent. The chest tells the mod what it holds as it opens, so those
+  checks move from `?` to `+`. Nothing is revealed before you open a chest.
 
-## Current development status
+| Check type | Collected automatically? | How |
+|---|---|---|
+| Chests | yes | the chest hook, and the chest's save flag, bit `(params >> 7) & 0x1F` of its stage's chest flags |
+| Dungeon boss heart containers (6) | yes | bit 4 of the dungeon's item byte (stage records 2 to 7) |
+| Sunken treasure (57), item pickups (15), events (11), shop/mail/gift rewards (59), special cases (4) | not yet | their save flags are not mapped |
 
-- [x] Guest mod loads in game.
-- [x] HUD connection message displays.
-- [x] Test JSON file can be written.
-- [ ] Read and verify live inventory data.
-- [ ] Identify the active randomizer seed.
-- [ ] Identify completed randomized checks.
-- [ ] Connect the game data to the Python tracker.
+### Every region
 
-## Building
+The table says where each chest is in the game's own stage data (stage name and flag), not what is in it. The
+randomizer only changes the items, so the table does not depend on the seed, and the stage data is shared by the
+regions, so one table serves them all (not yet confirmed for regions other than the one it was built from).
+`dev/dump_chest_table.py GAME_DIR --verify chest_table.json` compares any game folder against the table and lists every
+chest whose stage or flag differs, so a region can be confirmed without sending files.
 
-The mod uses the Wind Waker HD Guest Mod SDK.
+Chests are only matched against the stage you are in (the game keeps the other stages' bits packed), so a chest seen
+only through its flag is ticked when you next stand in its stage.
 
-The repository catalogue build process compiles `src/mod.c` into a PowerPC guest module.
+The Great Sea keeps its chest flags per room, so many sea chests (lookout platforms, rafts, cannons) share a flag with a
+chest in another room. The dump tool keeps those with their room number (`room` in `chest_table.json`), and the chest hook
+matches stage, room and flag. They are collected the moment the game opens them (the flag alone cannot tell the rooms
+apart). Chests that share a flag in the same room cannot be told apart and are left out, and so are entries that are
+not chests; the dump lists both with the reason.
 
-## Compatibility
+### Building the table (developers)
 
-Designed for ZeldaWWHDRecomp guest mod support.
+The table is `src/chest_table.h`, generated from a dump of an extracted game folder:
 
-This project is experimental and is not yet considered a verified release.
+```sh
+python3 dev/dump_chest_table.py <extracted game folder> --out chest_table.json
+python3 dev/gen_chest_table.py chest_table.json
+```
 
+Until a dump has been run the header holds the six bosses only, and chests are matched from nothing.
+
+## The panel in the game
+
+On by default (option "Show the checks panel in the game"). A panel at the top left of the TV picture:
+
+```
+Checks: 24 available, 1 possible / 120
+Great Sea  3 / 4
++ Salvage Corp Gift
++ Cyclos
+? Beedle Shop 20 Rupee Item
+```
+
+- The first line counts every check the chosen scope tracks.
+- Then one region at a time (`available / total`), with its checks. `+` means your items prove the check is
+  reachable. `?` means it is reachable only if items the save cannot show are held (see below).
+- The panel moves to the next region (or the next page of a long one) on its own. Tap or click it to move on at once;
+  that also pauses the cycling for 20 seconds.
+
+Options (Settings, Mods): show the panel, which checks to track, show possible checks, rows per page, seconds per page.
+All of them change while you play.
+
+## How it works
+
+1. `items.c` reads the inventory, upgrades, equipment, songs, pearls, Triforce shards, hearts and dungeon keys from the
+   save (offsets as in the port's own progress page, `runtime/src/mods/game_progress.h`).
+2. `logic.c` evaluates the TWWHD Randomizer's own logic (areas, exits, events, locations and their requirements)
+   against those items. `logic_data.h` is that logic compiled to compact tables by `dev/gen_logic.py` from the
+   randomizer's `world.yaml`, `macros.yaml` and `location_data.yaml` (TWWHD Randomizer 1.2.0 by SuperDude88 and
+   contributors, MIT).
+3. `checks.c` re-evaluates only when an item or an option changes. `hud.c` draws the panel.
+4. `flags.c` reads the save's stage flags; `collected.c` turns them into collected checks using the built-in `chest_table.h`.
+5. `file_writer.c` writes `tracker_state.json` (health, rupees, inventory, sword and shield; unchanged format) and
+   `tracker_checks.json` (every available or possible check with its region) to the mod's data folder, for other tools.
+
+## Log lines and troubleshooting
+
+Every line the mod writes to `wwhd.log` starts with `[guestmod:auto-tracker]` (added by the port) followed by the part
+of the tracker that wrote it:
+
+| Tag | What it tells you |
+|---|---|
+| `[table]` | the built-in table loaded: chests in it, how many matched a tracked location; collected checks restored from `collected.bin` |
+| `[chest]` | each chest you open: its raw actor data, the save flag, the item, the stage in play and whether the table knows it ("matches the check: ..." or "NOT in the built-in table ...") |
+| `[flags]` | the stage in play, its number and chest bits, whenever they change |
+| `[collect]` | a check marked collected from the save flags, and why (chest flag or boss heart container) |
+| `[items]` | an item learned from a collected chest |
+| `[checks]` | the logic result (available, possible, collected, remaining), resets and new-file detection |
+
+If a chest you opened does not disappear, find its `[chest]` lines. `NOT in the built-in table for stage X` means the
+chest is not in the table (it may share a flag with another chest, or the table was built without it). Send the `[chest]`
+and `[flags]` lines (stage, flag) to add or correct it.
+
+## What it does not know
+
+- **Collected non-chest checks.** See the table above; they need their flags mapped (event flags are readable with the
+  SDK's `wwhd_save_event_test`, the likely route for gifts and cutscene rewards).
+- **Which save file is which.** Collected checks are remembered for the installation, not per save slot. A new file
+  clears them; switching between two existing files needs **Reset collected checks**.
+- **Your seed's settings.** The logic assumes the randomizer's defaults: vanilla entrances, no swordless mode, no
+  required bosses, Open Dragon Roost Cavern off. "Checks to track" picks which categories count: Standard (the
+  randomizer's default), Beginner, Everything, or All locations. Choose the one that matches your seed's Progression
+  settings.
+- **Items the save cannot show.** Treasure and Triforce charts, Tingle statues, Cabana Deed, Maggie's and Moblin's
+  letters, the Note to Mom and Blue Chu Jelly are treated as unknown: a check that needs one is `?`, not `+`. The game
+  removes small keys from the save when a door uses them, so checks that need small keys are `?` too, unless enough keys
+  are in hand. Big keys are read permanently.
+- **Shuffled entrances.** Logic follows the vanilla world.
+
+## Development
+
+Regenerate the logic after the randomizer's data changes (needs PyYAML and a port checkout that contains
+`tools/rando`, which is newer than the SDK commit pinned in the catalogue's `sdk.json`):
+
+```sh
+python3 dev/gen_logic.py ../../port --report
+```
+
+Check the engine against an independent evaluation of the YAML (compiles `src/logic.c` natively with gcc):
+
+```sh
+python3 dev/test_logic.py ../../port 60
+```
+
+`dev/hud_harness.c` runs `checks.c` and `hud.c` with the host services stubbed and prints the panel for a few item sets:
+
+```sh
+gcc -I<sdk>/runtime/guest/include -Isrc -o /tmp/hud_harness dev/hud_harness.c && /tmp/hud_harness
+```
+
+Table and collected-checks tests (a synthetic extracted game is built on the fly; no game dump needed). The argument is
+the SDK's include folder, needed for the native test of `src/collected.c`:
+
+```sh
+python3 dev/test_table.py <sdk>/runtime/guest/include
+```
+
+`dev/gen_locations.py PORT_CHECKOUT` regenerates `dev/locdata.py` (chest names with their game-file paths and offsets).
+
+The packager compiles only `src/mod.c`, so it includes every other `.c` file; `build.sh` does the same locally.
+
+## Building and compatibility
+
+Built by the catalogue's `build_guest_mod` step against the Wind Waker HD Guest Mod SDK. It needs port 0.5.0 or later
+(live options, HUD API, touch claims). It uses only USA addresses through the SDK, which the port translates for European installs. The mod is
+experimental: it has been compiled and checked against the repository's guard, packager and validator and tested
+natively, but not yet played in the game.
+
+## Finding the flag of a check that is not a chest
+
+Chests and the six boss heart containers are collected automatically. For the other checks (sunken treasure, gifts,
+events, item pickups) the mod needs to know which save flag each one sets. With the option **Log save flag changes**
+on (default), every story event bit and every switch, item or chest bit of the stage you are in is written to
+`wwhd.log` when it changes:
+
+    [guestmod:auto-tracker] [watch] event bit set: selector 0x00001A04 (byte 26, mask 0x00000004) in stage sea
+    [guestmod:auto-tracker] [watch] item bit set: 5 in stage Omori
+    [guestmod:auto-tracker] [watch] save byte 0x000001A5: 0x00000000 -> 0x00000002 in stage sea
+
+The last form covers the player part of the save (charts, map, items). A byte that changes more than 8 times is a
+counter (rupees, play time) and stops being logged. Checks whose flags are known are listed in
+`dev/confirmed_events.json` (story event bits) and `dev/confirmed_chests.json`; `dev/gen_chest_table.py` adds both
+to `src/chest_table.h`.
+
+Do one check, then copy the `[watch]` lines that appeared when you got the item. Turn on Settings > Graphics >
+"Write a log file" and quit through Settings > Quit Game so the log is saved. Changes caused by moving to another
+stage are not logged.
+
+## Sunken treasures
+
+The game stores a salvaged treasure as a bit of the chart's "complete" flags, and which bit depends on the chart the
+randomizer assigned, so it changes with the seed. The mod therefore does not read that bit; it watches the end of every
+salvage (`daSalvage_c::end_salvage`), reads the treasure's position from the game's salvage registry and collects the
+check of the island whose sea room that position is in (island N is room N; `dev/sunken_treasures.json`, from `dump_chest_table.py --survey`). The log shows it:
+
+    [guestmod:auto-tracker] [salvage] save number (bit + 1 of the chart's flags): 32
+    [guestmod:auto-tracker] [salvage] room of the treasure (from its position on the sea chart): 45
+    [guestmod:auto-tracker] [salvage] matches the check: Headstone Island - Sunken Treasure
+
+48 sunken treasures are covered. The Big Octo, gunboat and Mother & Child checks are other objects and are not.

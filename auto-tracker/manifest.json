@@ -1,24 +1,107 @@
-
 {
   "format_version": 1,
   "id": "auto-tracker",
   "name": "Auto Tracker",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "game_id": "wwhd",
-  "minimum_manager_version": "1.5.0",
+  "minimum_manager_version": "1.6.0",
   "kind": "guest",
+  "experimental": true,
   "guest": {
     "api_version": 1,
-    "elf": "mod.elf"
+    "elf": "mod.elf",
+    "heap_size": 262144
   },
-  "author": "YOUR_GITHUB_USERNAME",
-  "description": "Reads live game state and shares inventory information with the WWHD AutoTracker.",
-  "experimental": true,
+  "author": "StevGod",
+  "description": "Reads the live save and shows, in the game, which randomizer checks your items open up. Chests and boss heart containers you have collected disappear from the list by themselves.",
+  "options": [
+    {
+      "id": "hud",
+      "type": "bool",
+      "name": "Show the checks panel in the game",
+      "default": true,
+      "menu": true,
+      "live": true,
+      "section": "Auto Tracker",
+      "description": "Draws the list of available checks on the TV picture, one location at a time. Tap or click it to move to the next location."
+    },
+    {
+      "id": "scope",
+      "type": "enum",
+      "name": "Checks to track",
+      "choices": [
+        "Standard seed",
+        "Beginner seed",
+        "Everything",
+        "All locations"
+      ],
+      "default": "Standard seed",
+      "menu": true,
+      "live": true,
+      "section": "Auto Tracker",
+      "description": "Which locations count as checks. Match your seed's Progression settings: Standard is the randomizer's default, Beginner leaves out puzzle caves and expensive purchases, Everything turns every progression option on, All locations also adds the obscure ones."
+    },
+    {
+      "id": "possible",
+      "type": "bool",
+      "name": "Show possible checks",
+      "default": true,
+      "menu": true,
+      "live": true,
+      "section": "Auto Tracker",
+      "description": "Also lists checks that need items the save cannot show (treasure charts, Tingle statues, trading-quest items, used small keys), marked with a question mark."
+    },
+    {
+      "id": "rows",
+      "type": "number",
+      "name": "Rows per page",
+      "default": 8,
+      "min": 3,
+      "max": 14,
+      "step": 1,
+      "menu": true,
+      "live": true,
+      "section": "Auto Tracker"
+    },
+    {
+      "id": "seconds",
+      "type": "number",
+      "name": "Seconds per page",
+      "default": 6,
+      "min": 2,
+      "max": 30,
+      "step": 1,
+      "menu": true,
+      "live": true,
+      "section": "Auto Tracker",
+      "description": "The panel moves to the next region on its own; tap or click it to move on at once."
+    },
+    {
+      "id": "reset",
+      "type": "bool",
+      "name": "Reset collected checks",
+      "default": false,
+      "menu": true,
+      "live": true,
+      "section": "Auto Tracker",
+      "description": "Switch on to forget every check the tracker has marked as collected (it starts again from the save), then switch it off. A new save file resets them by itself."
+    },
+    {
+      "id": "watch",
+      "type": "bool",
+      "name": "Log save flag changes",
+      "default": true,
+      "menu": true,
+      "live": true,
+      "section": "Auto Tracker",
+      "description": "Writes a line to wwhd.log whenever a story event or stage flag changes. Used to find which flag each check sets; switch it off if you do not need it."
+    }
+  ],
   "setup": [
     {
       "id": "build",
       "type": "build_guest_mod",
-      "title": "Build AutoTracker for this installation"
+      "title": "Build Auto Tracker for this installation"
     }
   ]
 }

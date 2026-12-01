@@ -1,0 +1,6 @@
+{
+  "note": "Checks that are collected when story event bits are set, taken from the [watch] lines of the in-game log. Every selector listed must be set (byte in the high byte, mask in the low byte, as wwhd_save_event_test takes them). gen_chest_table.py adds them to src/chest_table.h.",
+  "events": [
+    {"name": "Windfall Island - Tott Teach Rhythm", "selectors": ["0x0B08", "0x0C40"]}
+  ]
+}

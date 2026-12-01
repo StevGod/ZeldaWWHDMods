@@ -1,0 +1,33 @@
+#ifndef AUTO_TRACKER_FLAGS_H
+#define AUTO_TRACKER_FLAGS_H
+
+#include <stdbool.h>
+
+/* The save flags collected.c turns into collected checks. */
+#define FLAGS_DUNGEONS 6 /* stage records 2..7: Dragon Roost Cavern .. Wind Temple (2 is the Forsaken Fortress) */
+
+typedef struct {
+    char stage[9];          /* the stage in play ("sea", "M_NewD2", ...) */
+    int stage_no;           /* its save stage number, -1 when none */
+    unsigned int chests;    /* chest-opened bits of the stage in play (the working copy) */
+    unsigned int switches[4]; /* its switch bits */
+    unsigned int items;     /* its item-pickup bits (mItem) */
+    unsigned char dungeon_work; /* dungeon byte of the stage in play */
+    unsigned char dungeon[FLAGS_DUNGEONS]; /* dungeon byte of stage records 2..7, bit 4 = heart container */
+    unsigned int dungeon_chests[FLAGS_DUNGEONS];
+} TrackerFlags;
+
+#define FLAGS_EVENT_BYTES 256 /* the story event bytes (dSv_event_c) */
+
+/* Copies the 256 story event bytes; false when no save file is loaded. */
+bool read_event_flags(unsigned char* out);
+
+#define FLAGS_PLAYER_BYTES 0x380 /* the player part of the save, before the stage records */
+
+/* Copies the player part of the save (items, charts, map and other player data); false when no save file is loaded. */
+bool read_player_region(unsigned char* out);
+
+/* Fills `out` from the save; false when no save file is loaded. */
+bool read_stage_flags(TrackerFlags* out);
+
+#endif

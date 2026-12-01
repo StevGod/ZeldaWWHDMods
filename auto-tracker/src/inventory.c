@@ -51,7 +51,7 @@
 #define ITEM_HOOKSHOT        0x2F
 #define ITEM_SKULL_HAMMER    0x33
 
-static bool item_in_slot(
+static bool slot_holds_item(
     volatile const unsigned char* items,
     unsigned int slot,
     unsigned char item_id
@@ -59,7 +59,7 @@ static bool item_in_slot(
     return items[slot] == item_id;
 }
 
-static bool item_in_slot_either(
+static bool slot_holds_either_item(
     volatile const unsigned char* items,
     unsigned int slot,
     unsigned char item_a,
@@ -105,59 +105,59 @@ bool inventory_read(TrackerInventory* inventory) {
         );
 
     inventory->telescope =
-        item_in_slot(items, SLOT_TELESCOPE, ITEM_TELESCOPE);
+        slot_holds_item(items, SLOT_TELESCOPE, ITEM_TELESCOPE);
 
     inventory->sail =
-        item_in_slot_either(
+        slot_holds_either_item(
             items, SLOT_SAIL, ITEM_SAIL, ITEM_SWIFT_SAIL
         );
 
     inventory->wind_waker =
-        item_in_slot(items, SLOT_WIND_WAKER, ITEM_WIND_WAKER);
+        slot_holds_item(items, SLOT_WIND_WAKER, ITEM_WIND_WAKER);
 
     inventory->grappling_hook =
-        item_in_slot(items, SLOT_GRAPPLING_HOOK, ITEM_GRAPPLING_HOOK);
+        slot_holds_item(items, SLOT_GRAPPLING_HOOK, ITEM_GRAPPLING_HOOK);
 
     inventory->spoils_bag =
-        item_in_slot(items, SLOT_SPOILS_BAG, ITEM_SPOILS_BAG);
+        slot_holds_item(items, SLOT_SPOILS_BAG, ITEM_SPOILS_BAG);
 
     inventory->boomerang =
-        item_in_slot(items, SLOT_BOOMERANG, ITEM_BOOMERANG);
+        slot_holds_item(items, SLOT_BOOMERANG, ITEM_BOOMERANG);
 
     inventory->deku_leaf =
-        item_in_slot(items, SLOT_DEKU_LEAF, ITEM_DEKU_LEAF);
+        slot_holds_item(items, SLOT_DEKU_LEAF, ITEM_DEKU_LEAF);
 
     inventory->tingle_bottle =
-        item_in_slot(items, SLOT_TINGLE_BOTTLE, ITEM_TINGLE_BOTTLE);
+        slot_holds_item(items, SLOT_TINGLE_BOTTLE, ITEM_TINGLE_BOTTLE);
 
     inventory->picto_box =
-        item_in_slot_either(
+        slot_holds_either_item(
             items, SLOT_PICTO_BOX, ITEM_PICTO_BOX, ITEM_DELUXE_PICTO
         );
 
     inventory->iron_boots =
-        item_in_slot(items, SLOT_IRON_BOOTS, ITEM_IRON_BOOTS);
+        slot_holds_item(items, SLOT_IRON_BOOTS, ITEM_IRON_BOOTS);
 
     inventory->magic_armor =
-        item_in_slot(items, SLOT_MAGIC_ARMOR, ITEM_MAGIC_ARMOR);
+        slot_holds_item(items, SLOT_MAGIC_ARMOR, ITEM_MAGIC_ARMOR);
 
     inventory->bait_bag =
-        item_in_slot(items, SLOT_BAIT_BAG, ITEM_BAIT_BAG);
+        slot_holds_item(items, SLOT_BAIT_BAG, ITEM_BAIT_BAG);
 
     inventory->heros_bow =
-        item_in_slot(items, SLOT_HEROS_BOW, ITEM_HEROS_BOW);
+        slot_holds_item(items, SLOT_HEROS_BOW, ITEM_HEROS_BOW);
 
     inventory->bombs =
-        item_in_slot(items, SLOT_BOMBS, ITEM_BOMBS);
+        slot_holds_item(items, SLOT_BOMBS, ITEM_BOMBS);
 
     inventory->delivery_bag =
-        item_in_slot(items, SLOT_DELIVERY_BAG, ITEM_DELIVERY_BAG);
+        slot_holds_item(items, SLOT_DELIVERY_BAG, ITEM_DELIVERY_BAG);
 
     inventory->hookshot =
-        item_in_slot(items, SLOT_HOOKSHOT, ITEM_HOOKSHOT);
+        slot_holds_item(items, SLOT_HOOKSHOT, ITEM_HOOKSHOT);
 
     inventory->skull_hammer =
-        item_in_slot(items, SLOT_SKULL_HAMMER, ITEM_SKULL_HAMMER);
+        slot_holds_item(items, SLOT_SKULL_HAMMER, ITEM_SKULL_HAMMER);
 
     return true;
 }

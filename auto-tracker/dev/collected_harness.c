@@ -1,0 +1,113 @@
+/* Native test for src/collected.c: host file services read/write real files in a folder (argv[1]); the save flags are
+ * whatever the script on stdin says.
+ *   flags STAGE STAGE_NO CHESTS_HEX D2 D3 D4 D5 D6 D7   set the pretend save flags and run collected_update
+ *   event BYTE VALUE_HEX                                set a story event byte and run collected_update
+ *   salvage SAVE_NUMBER ROOM                                collected_note_salvage
+ *   items GAME_ITEM_ID                                  print the logic item index and its known count
+ *   chest PARAMS REWARD ROOM                                collected_note_chest (the log goes to stderr)
+ *   list                                                print the collected checks
+ *   reset                                               collected_reset */
+#include <stdio.h>
+#include <string.h>
+#include <stdbool.h>
+#include <stdlib.h>
+#include "wwhd_guest.h"
+#include "../src/logic.c"
+#include "../src/flags.h"
+
+static const char* dir;
+static TrackerFlags state;
+
+s32 wwhd_file_read(const char* name, void* buf, u32 size) {
+    char path[512];
+    FILE* f;
+    size_t n;
+
+    snprintf(path, sizeof path, "%s/%s", dir, name);
+    f = fopen(path, "rb");
+    if (!f) return -1;
+    n = fread(buf, 1, size, f);
+    fclose(f);
+    return (s32)n;
+}
+s32 wwhd_file_write(const char* name, const void* buf, u32 size) {
+    char path[512];
+    FILE* f;
+
+    snprintf(path, sizeof path, "%s/%s", dir, name);
+    f = fopen(path, "wb");
+    if (!f) return -1;
+    fwrite(buf, 1, size, f);
+    fclose(f);
+    return (s32)size;
+}
+void wwhd_log(const char* m) { fprintf(stderr, "[guestmod:auto-tracker] %s\n", m); }
+void wwhd_log_int(const char* l, int v) { fprintf(stderr, "[log] %s = %d\n", l, v); }
+
+bool read_stage_flags(TrackerFlags* out) { *out = state; return true; }
+static unsigned char events[FLAGS_EVENT_BYTES];
+bool read_event_flags(unsigned char* out) { memcpy(out, events, sizeof events); return true; }
+#include "../src/collected.c"
+
+int main(int argc, char** argv) {
+    char cmd[32];
+
+    if (argc < 2) return 2;
+    dir = argv[1];
+    while (scanf("%31s", cmd) == 1) {
+        if (!strcmp(cmd, "flags")) {
+            char stage[16];
+            unsigned int chests, i; int d[6];
+
+            memset(&state, 0, sizeof state);
+            if (scanf("%15s %d %x %i %i %i %i %i %i", stage, &state.stage_no, &chests, &d[0], &d[1], &d[2], &d[3], &d[4], &d[5]) != 9) return 3;
+            strncpy(state.stage, stage, 8);
+            state.chests = chests;
+            for (i = 0; i < 6; i++) state.dungeon[i] = (unsigned char)d[i];
+            {
+                bool changed = collected_update();
+
+                printf("changed %d count %u\n", changed, collected_count());
+            }
+        } else if (!strcmp(cmd, "salvage")) {
+            unsigned int save_number; int room;
+
+            if (scanf("%i %d", &save_number, &room) != 2) return 3;
+            collected_note_salvage(save_number, room);
+        } else if (!strcmp(cmd, "event")) {
+            unsigned int byte, value;
+            bool changed;
+
+            if (scanf("%u %i", &byte, &value) != 2 || byte >= FLAGS_EVENT_BYTES) return 3;
+            events[byte] = (unsigned char)value;
+            changed = collected_update();
+            printf("changed %d count %u\n", changed, collected_count());
+        } else if (!strcmp(cmd, "items")) {
+            unsigned int id;
+            short sure[LG_ITEMS], most[LG_ITEMS];
+            unsigned int i;
+
+            if (scanf("%u", &id) != 1) return 3;
+            for (i = 0; i < LG_ITEMS; i++) { sure[i] = 0; most[i] = i < LG_TRACKED ? 0 : 99; }
+            collected_apply_items(sure, most);
+            i = lg_game_item[id & 255];
+            printf("item %u idx %d sure %d\n", id, i < LG_ITEMS ? (int)i : -1, i < LG_ITEMS ? sure[i] : -1);
+        } else if (!strcmp(cmd, "chest")) {
+            unsigned int params, reward;
+            int room;
+
+            if (scanf("%i %i %i", &params, &reward, &room) != 3) return 3;
+            collected_note_chest(params, reward, room);
+        } else if (!strcmp(cmd, "list")) {
+            unsigned int i;
+
+            for (i = 0; i < LG_LOCS; i++) if (collected_is(i)) printf("done %s\n", logic_location_name(i));
+        } else if (!strcmp(cmd, "reset")) {
+            collected_reset();
+            collected_update(); /* the mod does this on the same frame; it saves the reset */
+            printf("reset count %u\n", collected_count());
+        }
+    }
+    printf("ready %d\n", collected_ready());
+    return 0;
+}

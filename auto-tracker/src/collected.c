@@ -1,0 +1,420 @@
+#include "collected.h"
+#include "atlog.h"
+#include "flags.h"
+#include "logic.h"
+#include "wwhd_guest.h"
+
+#ifdef AT_TEST_TABLE
+#include AT_TEST_TABLE /* the native test supplies its own table */
+#else
+#include "chest_table.h"
+#endif
+
+#define CT_MAX (AT_CHEST_COUNT + AT_BOSS_COUNT + AT_EVENT_COUNT + AT_TREASURE_COUNT)
+#define CT_SAVE_MAX (4 + LG_LOCS * 5)
+#define CT_NO_ITEM 0xFFu
+
+typedef struct {
+    unsigned short loc;
+    unsigned char kind; /* 1 chest, 2 boss, 3 story event bits, 4 sunken treasure (flag = its sea room) */
+    unsigned char flag; /* chest: save flag; boss: dungeon stage record */
+    signed char room;   /* chest: only this room (>= 0), or any (-1) */
+    unsigned short params; /* chest: low 16 bits of the actor parameters when two chests share a flag and room; 0 = any */
+    char stage[8];
+    unsigned short selectors[2]; /* kind 3: event bits that must all be set */
+} CtRec;
+
+static CtRec collected_chest_records[CT_MAX];
+static unsigned int collected_total;
+static bool collected_table_loaded;
+static unsigned char collected_done_flags[LG_LOCS];
+static unsigned char collected_item_ids[LG_LOCS]; /* the item a collected chest held, when seen opening; else CT_NO_ITEM */
+static unsigned int collected_done_total;
+static unsigned char collected_learned_items[LG_ITEMS];
+static unsigned char collected_learned_previous[LG_ITEMS];
+static bool collected_needs_save;
+static TrackerFlags collected_last_stage;
+static unsigned char collected_last_events[FLAGS_EVENT_BYTES];
+static bool collected_have_last_stage;
+
+static unsigned int hash_location_name(const char* s) {
+    unsigned int h = 0x811C9DC5u;
+
+    while (*s) {
+        h = (h ^ (unsigned char)*s++) * 0x01000193u;
+    }
+    return h;
+}
+
+static unsigned int read_big_endian_u32(const unsigned char* p) {
+    return ((unsigned int)p[0] << 24) | ((unsigned int)p[1] << 16) | ((unsigned int)p[2] << 8) | p[3];
+}
+
+static bool stage_name_matches(const char* a, const char* b) {
+    unsigned int i;
+
+    for (i = 0; i < 8; i++) {
+        char x = a[i], y = b[i];
+
+        if (x >= 'A' && x <= 'Z') x = (char)(x + 32);
+        if (y >= 'A' && y <= 'Z') y = (char)(y + 32);
+        if (x != y) {
+            return false;
+        }
+        if (x == '\0') {
+            return true;
+        }
+    }
+    return true;
+}
+
+/* Rebuilds the counts of items found in collected chests. */
+static void collected_recount(void) {
+    unsigned int i;
+
+    for (i = 0; i < LG_ITEMS; i++) {
+        collected_learned_previous[i] = collected_learned_items[i];
+        collected_learned_items[i] = 0;
+    }
+    collected_done_total = 0;
+    for (i = 0; i < LG_LOCS; i++) {
+        unsigned short idx;
+
+        if (!collected_done_flags[i]) {
+            continue;
+        }
+        collected_done_total++;
+        idx = lg_game_item[collected_item_ids[i]];
+        if (collected_item_ids[i] != CT_NO_ITEM && idx < LG_ITEMS && collected_learned_items[idx] < 255) {
+            collected_learned_items[idx]++;
+        }
+    }
+    for (i = 0; i < LG_ITEMS; i++) {
+        if (collected_learned_items[i] != collected_learned_previous[i]) {
+            autotracker_log_int("items", "known item count changed, logic item index ", (int)i);
+            autotracker_log_int("items", "  now counted from opened chests: ", collected_learned_items[i]);
+        }
+    }
+}
+
+static void collected_load_from_disk(void) {
+    static unsigned char file[CT_SAVE_MAX];
+    static unsigned int hashes[LG_LOCS];
+    unsigned int i, j, got;
+
+    collected_table_loaded = true;
+    for (i = 0; i < LG_LOCS; i++) {
+        hashes[i] = hash_location_name(logic_location_name(i));
+        collected_item_ids[i] = CT_NO_ITEM;
+    }
+    for (i = 0; i < AT_CHEST_COUNT; i++) {
+        for (j = 0; j < LG_LOCS; j++) {
+            if (hashes[j] == at_chests[i].hash) {
+                CtRec* c = &collected_chest_records[collected_total++];
+                unsigned int k;
+
+                c->loc = (unsigned short)j;
+                c->kind = 1;
+                c->flag = at_chests[i].flag;
+                c->room = at_chests[i].room;
+                c->params = at_chests[i].params;
+                for (k = 0; k < 8; k++) {
+                    c->stage[k] = at_chests[i].stage[k];
+                }
+                break;
+            }
+        }
+    }
+    autotracker_log_int("table", "chests in the built-in table: ", AT_CHEST_COUNT);
+    autotracker_log_int("table", "  matched to tracked locations: ", (int)collected_total);
+    for (i = 0; i < AT_BOSS_COUNT; i++) {
+        for (j = 0; j < LG_LOCS; j++) {
+            if (hashes[j] == at_bosses[i].hash) {
+                CtRec* c = &collected_chest_records[collected_total++];
+
+                c->loc = (unsigned short)j;
+                c->kind = 2;
+                c->flag = at_bosses[i].stage_id;
+                c->room = -1;
+                c->params = 0;
+                c->stage[0] = '\0';
+                break;
+            }
+        }
+    }
+    for (i = 0; i < AT_EVENT_COUNT; i++) {
+        for (j = 0; at_events[i].hash != 0 && j < LG_LOCS; j++) {
+            if (hashes[j] == at_events[i].hash) {
+                CtRec* c = &collected_chest_records[collected_total++];
+
+                c->loc = (unsigned short)j;
+                c->kind = 3;
+                c->flag = 0;
+                c->room = -1;
+                c->params = 0;
+                c->stage[0] = '\0';
+                c->selectors[0] = at_events[i].selectors[0];
+                c->selectors[1] = at_events[i].selectors[1];
+                break;
+            }
+        }
+    }
+    for (i = 0; i < AT_TREASURE_COUNT; i++) {
+        for (j = 0; at_treasures[i].hash != 0 && j < LG_LOCS; j++) {
+            if (hashes[j] == at_treasures[i].hash) {
+                CtRec* c = &collected_chest_records[collected_total++];
+
+                c->loc = (unsigned short)j;
+                c->kind = 4;
+                c->flag = at_treasures[i].room;
+                c->room = -1;
+                c->params = 0;
+                c->stage[0] = '\0';
+                c->selectors[0] = c->selectors[1] = 0;
+                break;
+            }
+        }
+    }
+    autotracker_log_int("table", "chests, bosses, events and sunken treasures that can be detected: ", (int)collected_total);
+    if (AT_CHEST_COUNT == 0) {
+        autotracker_log("table", "this build has no chest table yet (dev/dump_chest_table.py, dev/gen_chest_table.py): only bosses are detected");
+    }
+
+    /* what was collected before */
+    got = (unsigned int)wwhd_file_read("collected.bin", file, CT_SAVE_MAX);
+    if ((int)got >= 4) {
+        unsigned int m = read_big_endian_u32(file);
+
+        if (m <= LG_LOCS && got == 4 + m * 5) {
+            for (i = 0; i < m; i++) {
+                unsigned int h = read_big_endian_u32(file + 4 + i * 5);
+
+                for (j = 0; j < LG_LOCS; j++) {
+                    if (hashes[j] == h) {
+                        collected_done_flags[j] = 1;
+                        collected_item_ids[j] = file[8 + i * 5];
+                    }
+                }
+            }
+        } else {
+            autotracker_log("table", "collected.bin has an unknown format and was ignored");
+        }
+    }
+    collected_recount();
+    autotracker_log_int("table", "collected checks restored from collected.bin: ", (int)collected_done_total);
+}
+
+static void collected_save_to_disk(void) {
+    static unsigned char out[CT_SAVE_MAX];
+    unsigned int i, n = 0;
+
+    for (i = 0; i < LG_LOCS; i++) {
+        if (collected_done_flags[i]) {
+            unsigned int h = hash_location_name(logic_location_name(i));
+
+            out[4 + n * 5] = (unsigned char)(h >> 24);
+            out[5 + n * 5] = (unsigned char)(h >> 16);
+            out[6 + n * 5] = (unsigned char)(h >> 8);
+            out[7 + n * 5] = (unsigned char)h;
+            out[8 + n * 5] = collected_item_ids[i];
+            n++;
+        }
+    }
+    out[0] = (unsigned char)(n >> 24);
+    out[1] = (unsigned char)(n >> 16);
+    out[2] = (unsigned char)(n >> 8);
+    out[3] = (unsigned char)n;
+    wwhd_file_write("collected.bin", out, 4 + n * 5);
+}
+
+/* The game opened a chest: collect its check at once, and remember what it held. */
+void collected_note_chest(unsigned int params, unsigned int reward, int room) {
+    TrackerFlags f;
+    unsigned int flag = (params >> 7) & 0x1Fu, i;
+
+    if (!collected_table_loaded) {
+        collected_load_from_disk();
+    }
+    autotracker_log_hex("chest", "parameters: ", params);
+    autotracker_log_int("chest", "save flag (bit of the stage's chest flags): ", (int)flag);
+    autotracker_log_hex("chest", "item id in the chest: ", reward);
+    autotracker_log_int("chest", "room of the chest: ", room);
+    if (!read_stage_flags(&f)) {
+        autotracker_log("chest", "save flags not readable right now");
+        return;
+    }
+    autotracker_log_text("chest", "stage in play: ", f.stage, "");
+    autotracker_log_int("chest", "stage number: ", f.stage_no);
+    for (i = 0; i < collected_total; i++) {
+        if (collected_chest_records[i].kind == 1 && collected_chest_records[i].flag == flag && stage_name_matches(collected_chest_records[i].stage, f.stage) &&
+            (collected_chest_records[i].room < 0 || collected_chest_records[i].room == room) &&
+            (collected_chest_records[i].params == 0 || collected_chest_records[i].params == (params & 0xFFFFu))) {
+            unsigned short loc = collected_chest_records[i].loc;
+
+            autotracker_log_check_with_values("chest", "matches the check: ", logic_location_name(loc), "table flag ", collected_chest_records[i].flag, "already collected ", collected_done_flags[loc]);
+            if (!collected_done_flags[loc] || collected_item_ids[loc] == CT_NO_ITEM) {
+                collected_done_flags[loc] = 1;
+                collected_item_ids[loc] = (unsigned char)reward;
+                collected_recount();
+                collected_save_to_disk();
+            }
+            return;
+        }
+    }
+    autotracker_log_text("chest", "NOT in the built-in table for stage ", f.stage,
+                ": not a tracked check, shares a flag and room with another chest, or the table lacks it");
+}
+
+/* A treasure was salvaged in sea room `room` (island N is room N): collect its check. */
+void collected_note_salvage(unsigned int save_number, int room) {
+    unsigned int i;
+
+    if (!collected_table_loaded) {
+        collected_load_from_disk();
+    }
+    autotracker_log_int("salvage", "save number (bit + 1 of the chart's flags): ", (int)save_number);
+    autotracker_log_int("salvage", "room of the treasure (from its position on the sea chart): ", room);
+    for (i = 0; i < collected_total; i++) {
+        CtRec* c = &collected_chest_records[i];
+
+        if (c->kind == 4 && c->flag == room) {
+            autotracker_log_text("salvage", "matches the check: ", logic_location_name(c->loc), collected_done_flags[c->loc] ? " (already collected)" : "");
+            if (!collected_done_flags[c->loc]) {
+                collected_done_flags[c->loc] = 1;
+                collected_item_ids[c->loc] = CT_NO_ITEM;
+                collected_recount();
+                collected_save_to_disk();
+            }
+            return;
+        }
+    }
+    autotracker_log("salvage", "no sunken treasure of the table is in this room");
+}
+
+bool collected_ready(void) {
+    return collected_total > 0;
+}
+
+bool collected_is(unsigned int l) {
+    return l < LG_LOCS && collected_done_flags[l];
+}
+
+unsigned int collected_count(void) {
+    return collected_done_total;
+}
+
+void collected_reset(void) {
+    unsigned int i;
+
+    for (i = 0; i < LG_LOCS; i++) {
+        collected_done_flags[i] = 0;
+        collected_item_ids[i] = CT_NO_ITEM;
+    }
+    collected_recount();
+    collected_needs_save = true;
+    autotracker_log("collect", "all collected checks forgotten");
+}
+
+/* True when every story event bit of the selectors is set (selector: event byte << 8 | mask). */
+static bool event_bits_are_set(const unsigned char* events, const unsigned short* selectors) {
+    unsigned int s;
+
+    for (s = 0; s < 2; s++) {
+        unsigned int selector = selectors[s];
+
+        if (selector != 0 && (events[selector >> 8] & (selector & 0xFFu)) != (selector & 0xFFu)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool collected_update(void) {
+    TrackerFlags f;
+    unsigned char events[FLAGS_EVENT_BYTES];
+    unsigned int i;
+    bool changed = false;
+
+    if (!collected_table_loaded) {
+        collected_load_from_disk();
+    }
+    if (!read_stage_flags(&f) || !read_event_flags(events)) {
+        return false;
+    }
+    if (collected_have_last_stage) {
+        const unsigned char* a = (const unsigned char*)&f;
+        const unsigned char* b = (const unsigned char*)&collected_last_stage;
+        bool same = true;
+
+        for (i = 0; i < sizeof f && same; i++) {
+            same = a[i] == b[i];
+        }
+        for (i = 0; i < FLAGS_EVENT_BYTES && same; i++) {
+            same = events[i] == collected_last_events[i];
+        }
+        if (same && !collected_needs_save) {
+            return false;
+        }
+    }
+    if (!collected_have_last_stage || collected_last_stage.stage_no != f.stage_no || collected_last_stage.chests != f.chests || !stage_name_matches(collected_last_stage.stage, f.stage)) {
+        autotracker_log_text("flags", "stage ", f.stage, "");
+        autotracker_log_int("flags", "  stage number: ", f.stage_no);
+        autotracker_log_hex("flags", "  chest bits: ", f.chests);
+    }
+    collected_last_stage = f;
+    for (i = 0; i < FLAGS_EVENT_BYTES; i++) {
+        collected_last_events[i] = events[i];
+    }
+    collected_have_last_stage = true;
+
+    for (i = 0; i < collected_total; i++) {
+        CtRec* c = &collected_chest_records[i];
+        bool done = false;
+
+        if (collected_done_flags[c->loc]) {
+            continue;
+        }
+        if (c->kind == 1 && c->room >= 0) {
+            continue; /* a Great Sea room chest: its flag is per room, so only the chest hook can tell */
+        }
+        if (c->kind == 1) {
+            done = f.stage_no >= 0 && stage_name_matches(c->stage, f.stage) && ((f.chests >> c->flag) & 1u);
+        } else if (c->kind == 2 && c->flag >= 2 && c->flag < 2 + FLAGS_DUNGEONS) {
+            done = (f.dungeon[c->flag - 2] >> 4) & 1u;
+        } else if (c->kind == 3) {
+            done = event_bits_are_set(events, c->selectors);
+        }
+        if (done) {
+            collected_done_flags[c->loc] = 1;
+            collected_item_ids[c->loc] = CT_NO_ITEM;
+            changed = true;
+            if (c->kind == 3) {
+                autotracker_log_check_with_values("collect", "story event bits set: ", logic_location_name(c->loc), "selector 1 ", c->selectors[0], "selector 2 ", c->selectors[1]);
+            } else if (c->kind == 1) {
+                autotracker_log_check_with_values("collect", "chest flag set in the save: ", logic_location_name(c->loc), "flag ", c->flag, "stage number ", f.stage_no);
+            } else {
+                autotracker_log_check_with_values("collect", "boss heart container taken: ", logic_location_name(c->loc), "stage ", c->flag,
+                             "dungeon byte ", f.dungeon[c->flag - 2]);
+            }
+        }
+    }
+    if (changed || collected_needs_save) {
+        collected_recount();
+        collected_save_to_disk();
+        collected_needs_save = false;
+    }
+    return changed;
+}
+
+void collected_apply_items(short* sure, short* most) {
+    unsigned int i;
+
+    for (i = 0; i < LG_ITEMS; i++) {
+        if (collected_learned_items[i] > sure[i]) {
+            sure[i] = collected_learned_items[i];
+        }
+        if (most[i] < sure[i]) {
+            most[i] = sure[i];
+        }
+    }
+}

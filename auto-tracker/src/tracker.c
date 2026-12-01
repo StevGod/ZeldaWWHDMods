@@ -3,6 +3,8 @@
 #include "inventory.h"
 #include "equipment.h"
 #include "file_writer.h"
+#include "checks.h"
+#include "flag_watch.h"
 #include "wwhd_guest.h"
 
 static bool inventory_changed(
@@ -74,6 +76,19 @@ void tracker_update(void) {
     static int has_exported_state = 0;
     static int last_exported_inventory_valid = 0;
     static int last_exported_equipment_valid = 0;
+
+    static unsigned int last_checks_revision = 0xFFFFFFFFu;
+
+    /* Work out which checks the held items open up (cheap unless the items changed). */
+    flag_watch_update();
+    checks_update();
+    if (checks_loaded() && checks_revision() != last_checks_revision) {
+        if (file_writer_write_checks()) {
+            last_checks_revision = checks_revision();
+        } else {
+            wwhd_log_int("Checks JSON write failed", 1);
+        }
+    }
 
     /* Read the current game state. */
     if (!game_state_read(&state)) {
