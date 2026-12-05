@@ -69,6 +69,21 @@ int main(int argc, char** argv) {
 
                 printf("changed %d count %u\n", changed, collected_count());
             }
+        } else if (!strcmp(cmd, "pickup")) {
+            /* pickup STAGE STAGE_NO WORKING_ITEM_BITS RECORD_INDEX RECORD_ITEM_BITS: item-pickup bits of the stage in play and of one stage record (index 0..5 = records 2..7) */
+            char stage[16];
+            unsigned int working, record, index;
+
+            memset(&state, 0, sizeof state);
+            if (scanf("%15s %d %x %u %x", stage, &state.stage_no, &working, &index, &record) != 5 || index >= 6) return 3;
+            strncpy(state.stage, stage, 8);
+            state.items = working;
+            state.dungeon_items[index] = record;
+            {
+                bool changed = collected_update();
+
+                printf("changed %d count %u\n", changed, collected_count());
+            }
         } else if (!strcmp(cmd, "salvage")) {
             unsigned int save_number; int room;
 

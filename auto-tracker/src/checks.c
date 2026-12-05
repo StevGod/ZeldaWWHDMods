@@ -10,6 +10,7 @@ static short last_sure[LG_ITEMS];
 static short last_most[LG_ITEMS];
 static unsigned char check_state[LG_LOCS];
 
+
 static unsigned short region_total[LG_REGIONS];
 static unsigned short region_available[LG_REGIONS];
 static unsigned short region_possible[LG_REGIONS];
@@ -21,6 +22,11 @@ static unsigned long long reset_revision;
 static bool loaded;
 static bool evaluated;
 static unsigned int revision;
+static unsigned int last_collected;
+
+int checks_item(unsigned int i) {
+    return loaded && i < LG_ITEMS ? sure_items[i] : 0;
+}
 
 /* The option's choices: Standard seed, Beginner seed, Everything, All locations. */
 static unsigned int read_scope_option(void) {
@@ -121,6 +127,11 @@ void checks_update(void) {
         changed = true;
     }
 
+    if (collected_count() != last_collected) {
+        last_collected = collected_count();
+        changed = true;  /* a chest or salvage hook marked a check: recount */
+    }
+
     for (i = 0; i < LG_ITEMS && !changed; i++) {
         changed = sure_items[i] != last_sure[i] || most_items[i] != last_most[i];
     }
@@ -150,7 +161,7 @@ bool checks_loaded(void) {
 }
 
 unsigned int checks_state(unsigned int l) {
-    return checks_in_scope(l) ? check_state[l] : CHECK_UNAVAILABLE;
+    return checks_in_scope(l) && !collected_is(l) ? check_state[l] : CHECK_UNAVAILABLE;
 }
 
 unsigned int checks_total(void) { return total_count; }

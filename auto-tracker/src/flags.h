@@ -15,6 +15,7 @@ typedef struct {
     unsigned char dungeon_work; /* dungeon byte of the stage in play */
     unsigned char dungeon[FLAGS_DUNGEONS]; /* dungeon byte of stage records 2..7, bit 4 = heart container */
     unsigned int dungeon_chests[FLAGS_DUNGEONS];
+    unsigned int dungeon_items[FLAGS_DUNGEONS]; /* item-pickup bits (mItem) of stage records 2..7 */
 } TrackerFlags;
 
 #define FLAGS_EVENT_BYTES 256 /* the story event bytes (dSv_event_c) */

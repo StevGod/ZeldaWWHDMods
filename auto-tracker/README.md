@@ -15,7 +15,7 @@ Nothing to run, no setup and no second window. Install the mod and play:
 - **It is remembered.** Collected checks are kept in `collected.bin` in the mod's data folder, so they stay gone in every
   stage and next time. A new save file clears them; **Reset collected checks** (Settings, Mods) clears them on demand.
 - **It learns items from the chests you open.** The save cannot show treasure charts, Tingle statues, letters, the Blue
-  Chu Jelly, or the small keys a dungeon has already spent. The chest tells the mod what it holds as it opens, so those
+  Chu Jelly. The chest tells the mod what it holds as it opens, so those
   checks move from `?` to `+`. Nothing is revealed before you open a chest.
 
 | Check type | Collected automatically? | How |
@@ -96,15 +96,15 @@ of the tracker that wrote it:
 | Tag | What it tells you |
 |---|---|
 | `[table]` | the built-in table loaded: chests in it, how many matched a tracked location; collected checks restored from `collected.bin` |
-| `[chest]` | each chest you open: its raw actor data, the save flag, the item, the stage in play and whether the table knows it ("matches the check: ..." or "NOT in the built-in table ...") |
-| `[flags]` | the stage in play, its number and chest bits, whenever they change |
-| `[collect]` | a check marked collected from the save flags, and why (chest flag or boss heart container) |
+| `[chest]` | only a chest the table does not know: its stage, parameters, flag and room |
+| `[collect]` | a check marked collected, and why (chest opened, chest flag, story event bits, item pickup, sunken treasure, boss heart container) |
+| `[salvage]` | a salvaged treasure that matches no check of the table |
 | `[items]` | an item learned from a collected chest |
 | `[checks]` | the logic result (available, possible, collected, remaining), resets and new-file detection |
 
-If a chest you opened does not disappear, find its `[chest]` lines. `NOT in the built-in table for stage X` means the
-chest is not in the table (it may share a flag with another chest, or the table was built without it). Send the `[chest]`
-and `[flags]` lines (stage, flag) to add or correct it.
+If a chest you opened does not disappear, look for `[chest] not in the built-in table, stage X` and the three lines under
+it (parameters, flag, room): the chest is not in the table, or shares a flag and room with another chest. Send those
+lines to add or correct it. A `[watch]` line only appears when **Log save flag changes** is on.
 
 ## What it does not know
 
@@ -112,14 +112,16 @@ and `[flags]` lines (stage, flag) to add or correct it.
   SDK's `wwhd_save_event_test`, the likely route for gifts and cutscene rewards).
 - **Which save file is which.** Collected checks are remembered for the installation, not per save slot. A new file
   clears them; switching between two existing files needs **Reset collected checks**.
-- **Your seed's settings.** The logic assumes the randomizer's defaults: vanilla entrances, no swordless mode, no
-  required bosses, Open Dragon Roost Cavern off. "Checks to track" picks which categories count: Standard (the
+- **Your seed's settings.** The logic assumes the randomizer's defaults: vanilla entrances, no
+  required bosses. Three seed settings can be switched in the mod's options: **Open Dragon Roost Cavern** (`open_drc` in the spoiler log), **Skip rematch bosses** (`skip_rematch_bosses`) and **Swordless mode** (`remove_swords`); all start off. Swordless switches itself off as soon as the save holds a sword, and Magic always double needs no option (the tracker counts the save's 32 magic as two meters). "Checks to track" picks which categories count: Standard (the
   randomizer's default), Beginner, Everything, or All locations. Choose the one that matches your seed's Progression
   settings.
 - **Items the save cannot show.** Treasure and Triforce charts, Tingle statues, Cabana Deed, Maggie's and Moblin's
   letters, the Note to Mom and Blue Chu Jelly are treated as unknown: a check that needs one is `?`, not `+`. The game
-  removes small keys from the save when a door uses them, so checks that need small keys are `?` too, unless enough keys
-  are in hand. Big keys are read permanently.
+  removes a small key from the save when a door uses it, so the mod counts the keys in hand plus the key doors you have
+  already opened (each lock sets a switch the mod reads), which gives every dungeon's total keys found, and new checks
+  appear when you pick up a key. The count does not follow paths: a key spent on a door the logic did not expect makes a
+  check look available that you cannot open yet. Big keys are read permanently.
 - **Shuffled entrances.** Logic follows the vanilla world.
 
 ## Development
@@ -163,10 +165,10 @@ natively, but not yet played in the game.
 
 ## Finding the flag of a check that is not a chest
 
-Chests and the six boss heart containers are collected automatically. For the other checks (sunken treasure, gifts,
-events, item pickups) the mod needs to know which save flag each one sets. With the option **Log save flag changes**
-on (default), every story event bit and every switch, item or chest bit of the stage you are in is written to
-`wwhd.log` when it changes:
+Chests, boss heart containers, sunken treasures and the quest rewards listed in `dev/confirmed_events.json` are
+collected automatically. For the other checks (gifts, some events, pots) the mod needs to know which save flag each
+one sets. Switch on the option **Log save flag changes** (off by default, to keep the log short) and every story event
+bit and every item or chest bit of the stage you are in is written to `wwhd.log` when it changes:
 
     [guestmod:auto-tracker] [watch] event bit set: selector 0x00001A04 (byte 26, mask 0x00000004) in stage sea
     [guestmod:auto-tracker] [watch] item bit set: 5 in stage Omori
@@ -175,7 +177,10 @@ on (default), every story event bit and every switch, item or chest bit of the s
 The last form covers the player part of the save (charts, map, items). A byte that changes more than 8 times is a
 counter (rupees, play time) and stops being logged. Checks whose flags are known are listed in
 `dev/confirmed_events.json` (story event bits) and `dev/confirmed_chests.json`; `dev/gen_chest_table.py` adds both
-to `src/chest_table.h`.
+to `src/chest_table.h`. Item pickups in the dungeons (`dev/item_flags.json`) come from the game files: the flag is a
+bit of the item actor's parameters, read from the survey (`python3 dev/dump_chest_table.py GAME --survey survey.json`).
+Event locations (cutscene rewards) keep their flags in the event scripts: `--events events.json` lists the raw bytes
+around each one to read them from.
 
 Do one check, then copy the `[watch]` lines that appeared when you got the item. Turn on Settings > Graphics >
 "Write a log file" and quit through Settings > Quit Game so the log is saved. Changes caused by moving to another
@@ -193,3 +198,10 @@ check of the island whose sea room that position is in (island N is room N; `dev
     [guestmod:auto-tracker] [salvage] matches the check: Headstone Island - Sunken Treasure
 
 48 sunken treasures are covered. The Big Octo, gunboat and Mother & Child checks are other objects and are not.
+
+## Showing and hiding the tracker
+
+An item grid (dim until you hold the item) is drawn at the top right next to the checks panel. The option
+"Button that shows or hides the tracker" (default: right stick click) cycles panel + items, items only, hidden.
+While hidden, a small "Tracker" tab stays at the top left; tap or click it to bring everything back. Tapping the item
+grid hides the tracker too. The items are text cells for now; the game's own icons can replace them later.

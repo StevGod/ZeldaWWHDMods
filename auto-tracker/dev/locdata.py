@@ -260,3 +260,18 @@ ACTORS = [
     ('Wind Temple - Behind Stone Head in Hidden Upper Room', [('content/Common/Stage/kaze_Room1.szs@YAZ0@SARC@Room1.bfres@BFRES@room.dzr', [744])]),
     ('Wind Temple - Behind Stone Head in Many Cyclones Room', [('content/Common/Stage/kaze_Room7.szs@YAZ0@SARC@Room7.bfres@BFRES@room.dzr', [1936])]),
 ]
+
+# event locations (a cutscene's script: file, byte offset of the item, byte offset of its name): read by `dump_chest_table.py --events`
+EVENTS = [
+    ('Great Sea - Cyclos', 'content/Common/Pack/first_szs_permanent.pack@SARC@sea_Stage.szs@YAZ0@SARC@Stage.bfres@BFRES@event_list.dat', 688883, 372256),
+    ("Windfall Island - Maggie's Father Give 20 Skull Necklaces", 'content/Common/Stage/Orichh_Stage.szs@YAZ0@SARC@Stage.bfres@BFRES@event_list.dat', 182687, 113600),
+    ('Windfall Island - Cafe Postman Delivery', 'content/Common/Stage/Opub_Stage.szs@YAZ0@SARC@Stage.bfres@BFRES@event_list.dat', 140355, 46144),
+    ('Windfall Island - Tott Teach Rhythm', 'content/Common/Pack/first_szs_permanent.pack@SARC@sea_Stage.szs@YAZ0@SARC@Stage.bfres@BFRES@event_list.dat', 688991, 375056),
+    ('Windfall Island - Mila Catch Thief', 'content/Common/Pack/first_szs_permanent.pack@SARC@sea_Stage.szs@YAZ0@SARC@Stage.bfres@BFRES@event_list.dat', 684719, 229776),
+    ('Dragon Roost Island - Wind Shrine', 'content/Common/Pack/first_szs_permanent.pack@SARC@sea_Stage.szs@YAZ0@SARC@Stage.bfres@BFRES@event_list.dat', 688483, 364416),
+    ('Dragon Roost Island - Hoskit Give 20 Golden Feathers', 'content/Common/Stage/Atorizk_Stage.szs@YAZ0@SARC@Stage.bfres@BFRES@event_list.dat', 130107, 34656),
+    ('Dragon Roost Island - Baito Mail Game', 'content/Common/Stage/Atorizk_Stage.szs@YAZ0@SARC@Stage.bfres@BFRES@event_list.dat', 130123, 35456),
+    ("Outset Island - Orca Give 10 Knight's Crests", 'content/Common/Stage/Ojhous_Stage.szs@YAZ0@SARC@Stage.bfres@BFRES@event_list.dat', 185883, 64064),
+    ('Two Eye Reef - Big Octo Great Fairy', 'content/Common/Pack/first_szs_permanent.pack@SARC@sea_Stage.szs@YAZ0@SARC@Stage.bfres@BFRES@event_list.dat', 682911, 156016),
+    ('Tower of the Gods - Stone Tablet', 'content/Common/Stage/Siren_Stage.szs@YAZ0@SARC@Stage.bfres@BFRES@event_list.dat', 200215, 124512),
+]

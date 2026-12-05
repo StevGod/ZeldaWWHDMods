@@ -23,12 +23,6 @@ import yaml
 # Logic settings the tracker assumes (the randomizer's defaults). A "required boss" is false because bosses are
 # only required in race mode; entrances are vanilla.
 SETTINGS = {
-    "Open_DRC": False,
-    "Skip_Refights": False,
-    "Remove_Swords": False,
-    "In_Swordless_Mode": False,
-    "Outside_Swordless_Mode": True,
-    "Progressive_Magic_Always_Double": False,
     "Gohma_Required": False,
     "Kalle_Demos_Required": False,
     "Gohdan_Required": False,
@@ -36,6 +30,12 @@ SETTINGS = {
     "Jalhalla_Required": False,
     "Molgera_Required": False,
 }
+
+# Settings the player switches in the mod's options instead (see items.c): they are logic items that are 1 when the
+# option is on. The logic only ever asks "X == true" of them.
+SWITCHABLE = ["Open_DRC", "Skip_Refights", "Remove_Swords", "Progressive_Magic_Always_Double"]
+# A switchable setting the logic also asks "X == false" of has a second item, 1 exactly when the setting is off.
+OFF_ITEM = {"Remove_Swords": "Remove_Swords_Off"}
 
 # Logic variables the mod reads from the save (see items.c). Everything else the logic asks for is "unknown":
 # false for a sure check, true for a possible one.
@@ -53,7 +53,7 @@ TRACKED = [
     "Tower_of_the_Gods_Small_Key", "Tower_of_the_Gods_Big_Key",
     "Earth_Temple_Small_Key", "Earth_Temple_Big_Key",
     "Wind_Temple_Small_Key", "Wind_Temple_Big_Key",
-]
+] + SWITCHABLE + list(OFF_ITEM.values())
 
 # Location categories that the settings switch on and off; bit order = CATEGORIES.
 CATEGORIES = [
@@ -205,6 +205,13 @@ class Compiler:
             op = self.toks[self.pos].val
             val = self.toks[self.pos + 1].val
             self.pos += 2
+            if w in SWITCHABLE:
+                on = (op == "==") == (val == "true")
+                if on:
+                    return ("item", self.item(w), 1)
+                if w not in OFF_ITEM:
+                    raise ValueError("a switchable setting is only used as '%s == true'" % w)
+                return ("item", self.item(OFF_ITEM[w]), 1)
             if w not in SETTINGS:
                 raise ValueError("unknown setting " + w)
             res = SETTINGS[w] == (val == "true")

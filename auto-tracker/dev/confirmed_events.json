@@ -1,6 +1,260 @@
 {
-  "note": "Checks that are collected when story event bits are set, taken from the [watch] lines of the in-game log. Every selector listed must be set (byte in the high byte, mask in the low byte, as wwhd_save_event_test takes them). gen_chest_table.py adds them to src/chest_table.h.",
+  "note": "Checks that are collected when story event bits are set, taken from the [watch] lines of the in-game log. Every selector listed must be set (byte in the high byte, mask in the low byte, as wwhd_save_event_test takes them). gen_chest_table.py adds them to src/chest_table.h. Entries with a 'from' field are taken from the port's achievement conditions (runtime/src/mods/achievements_goals.h), not yet seen in this mod's log: when you do the check, the [watch] line should name the same selector.",
   "events": [
-    {"name": "Windfall Island - Tott Teach Rhythm", "selectors": ["0x0B08", "0x0C40"]}
+    {
+      "name": "Windfall Island - Tott Teach Rhythm",
+      "selectors": [
+        "0x0B08",
+        "0x0C40"
+      ]
+    },
+    {
+      "name": "Dragon Roost Island - Wind Shrine",
+      "selectors": [
+        "0x2708"
+      ]
+    },
+    {
+      "name": "Dragon Roost Island - Baito Mail Game",
+      "selectors": [
+        "0x2702"
+      ],
+      "from": "port achievements",
+      "decomp": "HD decompilation (ZeldaWWHDDecomp/wwhd): d_a_npc_btsw.cpp sets 0x2702"
+    },
+    {
+      "name": "Windfall Island - Kreeb Light the Lighthouse",
+      "selectors": [
+        "0x1B20"
+      ],
+      "from": "port achievements",
+      "decomp": "HD decompilation (ZeldaWWHDDecomp/wwhd): d_a_npc_people_msg.cpp sets 0x1B20"
+    },
+    {
+      "name": "Windfall Island - Linda and Anton",
+      "selectors": [
+        "0x2280"
+      ],
+      "from": "port achievements",
+      "decomp": "HD decompilation (ZeldaWWHDDecomp/wwhd): d_a_npc_people_msg.cpp sets 0x2280"
+    },
+    {
+      "name": "Outset Island - Orca Give 10 Knight's Crests",
+      "selectors": [
+        "0x0B20"
+      ],
+      "from": "GameCube decompilation (d_a_npc_ji1.cpp)",
+      "decomp": "HD decompilation (ZeldaWWHDDecomp/wwhd): d_a_npc_ji1_teachsp.cpp sets 0x0B20"
+    },
+    {
+      "name": "Dragon Roost Island - Hoskit Give 20 Golden Feathers",
+      "selectors": [
+        "0x2180"
+      ]
+    },
+    {
+      "name": "Windfall Island - Auction 40 Rupee",
+      "selectors": [
+        "0x0F01"
+      ],
+      "from": "GameCube decompilation (d_a_auction.cpp: set when the auction item is won)"
+    },
+    {
+      "name": "Windfall Island - Auction 5 Rupee",
+      "selectors": [
+        "0x1080"
+      ],
+      "from": "GameCube decompilation (d_a_auction.cpp: set when the auction item is won)"
+    },
+    {
+      "name": "Windfall Island - Auction 60 Rupee",
+      "selectors": [
+        "0x1040"
+      ],
+      "from": "GameCube decompilation (d_a_auction.cpp: set when the auction item is won)"
+    },
+    {
+      "name": "Windfall Island - Auction 80 Rupee",
+      "selectors": [
+        "0x1020"
+      ],
+      "from": "GameCube decompilation (d_a_auction.cpp: set when the auction item is won)"
+    },
+    {
+      "name": "Windfall Island - Ivan Catch Killer Bees",
+      "selectors": [
+        "0x1340"
+      ],
+      "from": "GameCube decompilation (d_a_npc_mk.cpp: set when Ivan's heart piece is given)",
+      "decomp": "HD decompilation (ZeldaWWHDDecomp/wwhd): d_a_npc_mk.cpp sets 0x1340"
+    },
+    {
+      "name": "Windfall Island - Mrs. Marie Catch Killer Bees",
+      "selectors": [
+        "0x1F80"
+      ],
+      "from": "GameCube decompilation (d_a_npc_ho.cpp: set when Mrs. Marie starts the killer bee reward)",
+      "decomp": "HD decompilation (ZeldaWWHDDecomp/wwhd): d_a_npc_ho.cpp sets 0x1F80"
+    },
+    {
+      "name": "Windfall Island - Mrs. Marie 21 Joy Pendant",
+      "selectors": [
+        "0x1C08"
+      ],
+      "from": "GameCube decompilation (d_a_npc_ho.cpp: set with the Cabana Deed)",
+      "decomp": "HD decompilation (ZeldaWWHDDecomp/wwhd): d_a_npc_ho.cpp sets 0x1C08"
+    },
+    {
+      "name": "Windfall Island - Mrs. Marie 40 Joy Pendant",
+      "selectors": [
+        "0x1C04"
+      ],
+      "from": "GameCube decompilation (d_a_npc_ho.cpp: set with the Hero's Charm)",
+      "decomp": "HD decompilation (ZeldaWWHDDecomp/wwhd): d_a_npc_ho.cpp sets 0x1C04"
+    },
+    {
+      "name": "Mailbox - Letter from Hoskit's Girlfriend",
+      "selectors": [
+        "0xAE03"
+      ],
+      "from": "GameCube decompilation (d_a_obj_toripost.cpp: letter register 0 none, 1 sent, 2 in mailbox, 3 claimed; both bits set = claimed)"
+    },
+    {
+      "name": "Mailbox - Letter from Baito's Mother",
+      "selectors": [
+        "0xAC03"
+      ],
+      "from": "GameCube decompilation (d_a_obj_toripost.cpp: letter register 0 none, 1 sent, 2 in mailbox, 3 claimed; both bits set = claimed)"
+    },
+    {
+      "name": "Mailbox - Letter from Baito",
+      "selectors": [
+        "0x7C03"
+      ],
+      "from": "GameCube decompilation (d_a_obj_toripost.cpp: letter register 0 none, 1 sent, 2 in mailbox, 3 claimed; both bits set = claimed)"
+    },
+    {
+      "name": "Mailbox - Letter from Komali's Father",
+      "selectors": [
+        "0xB503"
+      ],
+      "from": "GameCube decompilation (d_a_obj_toripost.cpp: letter register 0 none, 1 sent, 2 in mailbox, 3 claimed; both bits set = claimed)"
+    },
+    {
+      "name": "Mailbox - Letter Advertising Bombs",
+      "selectors": [
+        "0x7D03"
+      ],
+      "note": "confirmed in game: 0x7D01 set when claimed"
+    },
+    {
+      "name": "Mailbox - Letter Advertising Rock Spire Shop Ship",
+      "selectors": [
+        "0x7A03"
+      ],
+      "from": "GameCube decompilation (d_a_obj_toripost.cpp: letter register 0 none, 1 sent, 2 in mailbox, 3 claimed; both bits set = claimed)"
+    },
+    {
+      "name": "Mailbox - Beedle's Silver Membership Reward",
+      "selectors": [
+        "0xB003"
+      ],
+      "from": "GameCube decompilation (d_a_obj_toripost.cpp: letter register 0 none, 1 sent, 2 in mailbox, 3 claimed; both bits set = claimed)"
+    },
+    {
+      "name": "Mailbox - Beedle's Gold Membership Reward",
+      "selectors": [
+        "0xAF03"
+      ],
+      "from": "GameCube decompilation (d_a_obj_toripost.cpp: letter register 0 none, 1 sent, 2 in mailbox, 3 claimed; both bits set = claimed)"
+    },
+    {
+      "name": "Mailbox - Letter from Orca",
+      "selectors": [
+        "0x7B03"
+      ],
+      "from": "GameCube decompilation (d_a_obj_toripost.cpp: letter register 0 none, 1 sent, 2 in mailbox, 3 claimed; both bits set = claimed)"
+    },
+    {
+      "name": "Mailbox - Letter from Grandma",
+      "selectors": [
+        "0x9D03"
+      ],
+      "from": "GameCube decompilation (d_a_obj_toripost.cpp: letter register 0 none, 1 sent, 2 in mailbox, 3 claimed; both bits set = claimed)"
+    },
+    {
+      "name": "Mailbox - Letter from Aryll",
+      "selectors": [
+        "0x8B03"
+      ],
+      "from": "GameCube decompilation (d_a_obj_toripost.cpp: letter register 0 none, 1 sent, 2 in mailbox, 3 claimed; both bits set = claimed)"
+    },
+    {
+      "name": "Mailbox - Letter from Tingle",
+      "selectors": [
+        "0xB203"
+      ],
+      "from": "GameCube decompilation (d_a_obj_toripost.cpp: letter register 0 none, 1 sent, 2 in mailbox, 3 claimed; both bits set = claimed)"
+    },
+    {
+      "name": "Great Sea - Beedle Shop 20 Rupee Item",
+      "selectors": [
+        "0x6902"
+      ],
+      "note": "seen in the game's log when buying the 20 rupee item (stage Obshop); not yet known whether Beedle's other ship items set the same bit"
+    },
+    {
+      "name": "Outset Island - Orca Hit 500 Times",
+      "selectors": [
+        "0x0F10"
+      ],
+      "from": "GameCube decompilation (d_a_npc_ji1.cpp: set when Orca gives the first heart piece of his sword training)",
+      "decomp": "HD decompilation (ZeldaWWHDDecomp/wwhd): d_a_npc_ji1_event.cpp sets 0x0F10 when it gives the heart piece"
+    },
+    {
+      "name": "Windfall Island - Tingle Second Gift",
+      "selectors": [
+        "0x0B80"
+      ],
+      "note": "seen in the log when Tingle gave the second gift (Maggie's Letter; byte 0x86 0xFF->0x9A, byte 0x92 bit 0x40); the HD decompilation shows 0x0B80 is Tingle's rescue (d_a_npc_tc.cpp statusDemoRescue), which is when both gifts are given"
+    },
+    {
+      "name": "Windfall Island - Tingle First Gift",
+      "selectors": [
+        "0x0B80"
+      ],
+      "note": "no flag of its own was seen (the first gift only raised the rupee byte by 20); marked collected when the second gift is, which cannot happen first; the HD decompilation shows 0x0B80 is Tingle's rescue (d_a_npc_tc.cpp statusDemoRescue), which is when both gifts are given"
+    },
+    {
+      "name": "Windfall Island - Maggie Free Item",
+      "selectors": [
+        "0x6A01",
+        "0x6A08"
+      ],
+      "note": "seen in the log when Maggie gave her free item (stage Orichh); 0x1501 is also set at her house but is shared with her father's check, so it is not used"
+    },
+    {
+      "name": "Windfall Island - Maggie's Father Give 20 Skull Necklaces",
+      "selectors": [
+        "0xC510",
+        "0x1420"
+      ],
+      "note": "seen in the log when giving the 20 skull necklaces (necklace count byte 0x9C dropped by 20); 0x1420 is set after the necklaces are taken; 0xC504 and 0x1501 (shared with Maggie's own check) not used"
+    },
+    {
+      "name": "Two Eye Reef - Big Octo Great Fairy",
+      "selectors": [
+        "0x3180"
+      ],
+      "note": "confirmed by the HD decompilation: d_a_bigelf.cpp l_eventFlags[6] = 0x3180 is the Big Octo fairy's flag (seen in the game log as well)",
+      "decomp": "HD decompilation: l_eventFlags[6] = 0x3180"
+    },
+    {
+      "name": "Windfall Island - Dampa Pig Minigame",
+      "selectors": [
+        "0x2620"
+      ],
+      "note": "the reward was Treasure Chart 46; 0x2620 was set at the end of the log just before the chart appeared (byte 0xD7 bit 0x80); the log also showed 0x2440, 0x2640 (probably the minigame starting) and a flickering 0x2680"
+    }
   ]
 }

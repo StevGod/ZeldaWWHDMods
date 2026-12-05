@@ -44,11 +44,9 @@ void salvage_tracker_on_done(void* unused)
     column = round_to_square(x);
     row = round_to_square(z);
     room = (row + 3) * 7 + column + 3 + 1;
-    autotracker_log_int("salvage", "registry slot: ", id);
-    autotracker_log_int("salvage", "  position x: ", (int)x);
-    autotracker_log_int("salvage", "  position z: ", (int)z);
-    autotracker_log_int("salvage", "  room stored in the slot: ", (int)(signed char)slot[SALVAGE_SLOT_ROOM]);
-    autotracker_log_int("salvage", "  kind: ", slot[SALVAGE_SLOT_KIND]);
-    autotracker_log_int("salvage", "  item: ", slot[SALVAGE_SLOT_ITEM]);
+    autotracker_log_int("salvage", "done in sea room ", room);
+    autotracker_log_int("salvage", "  chart save number: ", (int)slot[SALVAGE_SLOT_SAVE_NUMBER]);
+    autotracker_log_int("salvage", "  kind: ", (int)slot[SALVAGE_SLOT_KIND]);
+    autotracker_log_int("salvage", "  item: ", (int)slot[SALVAGE_SLOT_ITEM]);
     collected_note_salvage(slot[SALVAGE_SLOT_SAVE_NUMBER], room);
 }

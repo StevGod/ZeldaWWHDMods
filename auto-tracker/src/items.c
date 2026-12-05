@@ -2,6 +2,7 @@
 
 #include "wwhd_guest.h"
 #include "collected.h"
+#include "keys.h"
 #include "wwhd/save.h"
 
 /*
@@ -19,6 +20,7 @@
 #define OFF_SONGS         0xBD  /* 6 bits */
 #define OFF_TRIFORCE      0xBE  /* 8 bits */
 #define OFF_PEARLS        0xBF  /* 3 bits: Nayru, Din, Farore */
+#define OFF_CHARTS        0xD4  /* dSv_player_map_c (0xC4) + 0x10: 128 bits, one per chart item (collect map N is bit N-1) */
 #define OFF_STAGES        0x380 /* stage table, 0x24 bytes each */
 #define STAGE_SIZE        0x24
 #define STAGE_KEYS        0x20  /* small keys in hand (s8) */
@@ -35,18 +37,71 @@ static unsigned int save_bit_is_set(Save d, unsigned int off, unsigned int n) {
     return (d[off] >> n) & 1u;
 }
 
+/* The charts the player holds are fully visible in the save (collect map N is the item 255 - N), so a chart the save does not
+ * show is one the player does not have: it is neither sure nor possible. The sunken treasures need these. */
+static void read_charts(Save d, short* sure, short* most) {
+    static int last_count = -1;
+    unsigned int n, count = 0;
+
+    for (n = 1; n <= 64; n++) {
+        unsigned int bit = n - 1;
+        unsigned int owned = (d[OFF_CHARTS + (bit >> 5) * 4 + 3 - ((bit & 31) >> 3)] >> (bit & 7)) & 1u;
+        unsigned int idx = lg_game_item[255 - n];
+
+        if (owned) {
+            count++;
+        }
+        if (idx < LG_ITEMS) {
+            sure[idx] = (short)owned;
+            most[idx] = (short)owned;
+        }
+    }
+    if ((int)count != last_count) {
+        last_count = (int)count;
+        autotracker_log_int("items", "treasure and triforce charts in the save: ", (int)count);
+    }
+}
+
+/* Tingle statues seen as story event bits when the player receives them (selector = byte << 8 | mask). Wind 0x6A40 was
+ * seen at its chest; Forbidden 0x6A08 came with Maggie's gift (0x6A01 is that gift's own bit). The other three are not
+ * known yet: they are still counted from the chests the tracker saw opened. */
+static void read_statues(short* sure, short* most) {
+    static const struct { unsigned short item; unsigned char byte, mask; } statues[] = {
+        {79, 106, 0x08},  /* Forbidden */
+        {82, 106, 0x40},  /* Wind */
+    };
+    unsigned char events[FLAGS_EVENT_BYTES];
+    unsigned int i;
+
+    if (!read_event_flags(events)) {
+        return;
+    }
+    for (i = 0; i < sizeof statues / sizeof statues[0]; i++) {
+        if (events[statues[i].byte] & statues[i].mask) {
+            sure[statues[i].item] = 1;
+            most[statues[i].item] = 1;
+        }
+    }
+}
+
 static unsigned int inventory_slot_item(Save d, unsigned int n) {
     return d[OFF_ITEMS + n];
 }
 
-/* Small keys in a dungeon's stage entry; while the player is inside it, the working copy is the live one. */
+/* Small keys the player has found in a dungeon's stage entry: the keys in hand plus the key doors already opened (a
+ * used key leaves the save). While the player is inside the dungeon, the working copy is the live one. */
 static int small_key_count(Save d, int stage) {
-    int value = (signed char)d[OFF_STAGES + stage * STAGE_SIZE + STAGE_KEYS];
+    unsigned int rec = OFF_STAGES + stage * STAGE_SIZE;
+    int value;
 
     if ((signed char)d[OFF_STAGE_NO] == stage) {
-        value = (signed char)d[OFF_STAGE_COPY + STAGE_KEYS];
+        rec = OFF_STAGE_COPY;
     }
-    return value < 0 ? 0 : value;
+    value = (signed char)d[rec + STAGE_KEYS];
+    if (value < 0) {
+        value = 0;
+    }
+    return value + keys_opened_doors(stage - 3, d + rec + 4);
 }
 
 static int big_key_count(Save d, int stage) {
@@ -56,6 +111,40 @@ static int big_key_count(Save d, int stage) {
         v |= d[OFF_STAGE_COPY + STAGE_ITEMS];
     }
     return (v >> 2) & 1u;
+}
+
+/* The seed settings the player switches in the mod's options (logic items that are 1 when the option is on). */
+/* The seed's settings the logic depends on and the game does not tell a mod: the mod's options (all off by default).
+ * The randomizer keeps some of them in the patched game, but the port lets a mod name game data only inside the base
+ * game's data (a fixed address past it is refused when the mod is built, on the European game at least), so they are
+ * set by hand: the spoiler log of the seed names them (open_drc, skip_rematch_bosses, remove_swords).
+ *
+ * Two follow from the save itself. Magic always double needs nothing: the logic only asks for it when the player holds
+ * one magic meter, and with it the first meter already makes the save's maximum magic 32, which the tracker counts as
+ * two. Swordless mode never gives Link a sword, so once the save holds one the seed is not swordless, whatever the
+ * option says; with no sword yet the option decides (a seed can also start without one and place it later). */
+static void read_setting_options(short* sure) {
+    static unsigned long long revision[3] = {0, 0, 0};
+    static int value[3], read_once = 0;
+    static const char* const id[3] = {"open_drc", "skip_refights", "swordless"};
+    unsigned int i;
+    int swordless;
+
+    for (i = 0; i < 3; i++) {
+        unsigned long long r = wwhd_config_changed(id[i]);
+
+        if (!read_once || r != revision[i]) {
+            revision[i] = r;
+            value[i] = wwhd_config_bool(id[i], 0) ? 1 : 0;
+        }
+    }
+    read_once = 1;
+    swordless = value[2] && sure[LG_PROGRESSIVE_SWORD] == 0;
+    sure[LG_OPEN_DRC] = (short)value[0];
+    sure[LG_SKIP_REFIGHTS] = (short)value[1];
+    sure[LG_REMOVE_SWORDS] = (short)swordless;
+    sure[LG_REMOVE_SWORDS_OFF] = (short)!swordless;
+    sure[LG_PROGRESSIVE_MAGIC_ALWAYS_DOUBLE] = 0;
 }
 
 bool read_items_from_save(short* sure, short* most) {
@@ -165,17 +254,17 @@ bool read_items_from_save(short* sure, short* most) {
     sure[LG_WIND_TEMPLE_SMALL_KEY]         = (short)small_key_count(d, 7);
     sure[LG_WIND_TEMPLE_BIG_KEY]           = (short)big_key_count(d, 7);
 
-    /* The most the player could hold: what the save shows, except small keys (used keys leave the save). */
+    read_setting_options(sure);
+
+    /* The most the player could hold: what the save shows, small keys already count the doors they opened. */
     for (i = 0; i < LG_TRACKED; i++) {
         most[i] = sure[i];
     }
-    most[LG_DRAGON_ROOST_CAVERN_SMALL_KEY] = UNKNOWN_MOST;
-    most[LG_FORBIDDEN_WOODS_SMALL_KEY]     = UNKNOWN_MOST;
-    most[LG_TOWER_OF_THE_GODS_SMALL_KEY]   = UNKNOWN_MOST;
-    most[LG_EARTH_TEMPLE_SMALL_KEY]        = UNKNOWN_MOST;
-    most[LG_WIND_TEMPLE_SMALL_KEY]         = UNKNOWN_MOST;
 
-    /* Charts, statues, letters and keys found in chests the player has opened. */
+    read_charts(d, sure, most);
+    read_statues(sure, most);
+
+    /* Statues, letters and keys found in chests the player has opened (and charts, which the save already showed). */
     collected_apply_items(sure, most);
 
     return true;

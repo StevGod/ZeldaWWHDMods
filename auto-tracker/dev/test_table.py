@@ -8,6 +8,7 @@ the result into a header, and the native collected.c is built with that header a
 """
 import json
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -143,6 +144,33 @@ def main():
     check(rows[0]["entries"][0]["params"] == "0x%08X" % ((5 << 7) | 0x3F) and rows[0]["entries"][1]["actor"] == "takara" and rows[1]["entries"][0].get("why") == "no actor entry",
           "survey: raw entries are listed, and an unreadable one says why")
 
+    # the door survey lists door entries of a dungeon's rooms, with the raw bytes
+    door_room = bfres("room.dzr", dzr([("ACTR", [entry("KNOB00D", 0x1234ABCD), entry("Kmtub", 0)]), ("DOOR", [entry("Dr_tst", 7)])]))
+    (stage_dir / "TestD_Room2.szs").write_bytes(yaz0_literal(sarc({"Room2.bfres": door_room})))
+    result = pr.door_survey(lambda rel: (game / rel).read_bytes(), stages=("TestD",), max_room=3)
+    doors = result["TestD"]["2"]["doors"]
+    check([d["name"] for d in doors] == ["KNOB00D", "Dr_tst"] and doors[0]["params"] == "0x1234ABCD" and len(doors[0]["raw"]) == 64
+          and result["TestD"]["2"]["names"]["Kmtub"] == 1 and result["TestD"]["2"]["chunks"]["DOOR"] == [1, 32],
+          "door survey: door chunks and door-like actors are listed raw, other actors only counted, the entry size is inferred")
+    door_room2 = bfres("room.dzr", dzr([("Door", [entry("", 0x0102030A)]), ("ACTR", [entry("Kmtub", 0)])]))
+    (stage_dir / "TestD_Room3.szs").write_bytes(yaz0_literal(sarc({"Room3.bfres": door_room2})))
+    result = pr.door_survey(lambda rel: (game / rel).read_bytes(), stages=("TestD",), max_room=3)
+    check(result["TestD"]["3"]["doors"][0]["tag"] == "Door" and result["TestD"]["3"]["doors"][0]["params"] == "0x0102030A",
+          "door survey: a chunk tagged Door (mixed case) is found")
+
+    # the event survey lists the bytes around an event location's item and where the known event bits occur
+    script = bytes(range(64)) + bytes(0x100) + b"\x0B\x08" + bytes(30) + b"TestEvent\0" + bytes(60)
+    script = (b"\0\0\0\x40" + b"\0\0\0\x01") + script[8:]
+    (stage_dir / "TestE_Stage.szs").write_bytes(yaz0_literal(sarc({"Stage.bfres": bfres("event_list.dat", script)})))
+    locdata.EVENTS = [("Test - Event", "content/Common/Stage/TestE_Stage.szs@YAZ0@SARC@Stage.bfres@BFRES@event_list.dat", 0x150, 0x16E),
+                      ("Test - Missing", "content/Common/Stage/None_Stage.szs@YAZ0@SARC@Stage.bfres@BFRES@event_list.dat", 5, 5)]
+    result = pr.event_survey(lambda rel: (game / rel).read_bytes())
+    ev = result["TestE_Stage.szs event_list.dat"]
+    check(ev["header"][0] == "0x40" and ev["needles"]["0x0B08"][0]["offset"] == 0x140 and "item_window" in ev["locations"][0]
+          and bytes.fromhex(ev["locations"][0]["name_window"]).find(b"TestEvent") > 0
+          and result["None_Stage.szs event_list.dat"]["locations"][0]["why"] == "file not readable",
+          "event survey: header, tables, the bytes around each location and the known event bits are listed")
+
     # compare (another region's dump)
     other = json.loads(json.dumps(table))
     check(pr.compare(table, other) == [], "verify: identical tables")
@@ -203,6 +231,19 @@ def main():
     check(out[4] == "changed 0 count 1", "collected stays collected away from the stage")
     check(out[5] == "changed 1 count 2", "the boss heart container flag collects the boss")
     check("done " + BOSS in out and "done " + STATUE in out, "list names")
+
+    # dungeon item pickups: a bit of the saved record counts, the working copy counts inside the stage
+    run3 = tempfile.mkdtemp()
+    out = run_harness(binary, run3, "\n".join([
+        "pickup sea 0 0x8 1 0x4",                 # M_NewD2's record has bit 2 (not the nest's bit 3): nothing
+        "pickup sea 0 0 1 0x8",                   # the saved record has bit 3: Bird's Nest
+        "list"]))
+    check(out[0] == "changed 0 count 0" and out[1] == "changed 1 count 1" and "done Dragon Roost Cavern - Bird's Nest" in out,
+          "an item pickup bit in a dungeon's saved record collects the check, a bit of another stage does not")
+    run3 = tempfile.mkdtemp()
+    out = run_harness(binary, run3, "pickup M_Dai 6 0x4000 0 0\nlist")
+    check(out[0] == "changed 1 count 1" and "done Earth Temple - Second Crypt Casket" in out,
+          "inside the stage, the working copy's item bits count")
 
     # the game opens a chest: collected at once, and its item is learned
     run2 = tempfile.mkdtemp()
@@ -285,12 +326,23 @@ def main():
     log = subprocess.run([str(binary), tempfile.mkdtemp()], input="flags TestS 1 0x20 0 0 0 0 0 0\nchest 0x280 163 -1\nchest 0x380 105 -1\nchest 0x3C0 7 -1\n",
                          capture_output=True, text=True, check=True).stderr
     check(("[guestmod:auto-tracker] [table] chests in the built-in table: %d" % (2 + CONFIRMED)) in log and ("[table]   matched to tracked locations: %d" % (2 + CONFIRMED)) in log, "log: the table load is reported")
-    check("[chest] matches the check: " + STATUE + " (table flag 5, already collected 1)" in log, "log: an opened chest names its check")
-    check("[chest] NOT in the built-in table for stage TestS" in log and "[chest] save flag (bit of the stage's chest flags): 7" in log, "log: an unknown chest says so")
-    check("[collect] chest flag set in the save: " + STATUE + " (flag 5, stage number 1)" in log and "[flags] stage TestS" in log, "log: collection and flags are reported")
+    check("[collect] chest opened: " + STATUE in log or "[chest]" not in log, "log: an opened chest is named once as collected, without the raw actor dump")
+    check("[chest] not in the built-in table, stage TestS" in log and "[chest]   flag: 7" in log, "log: an unknown chest says so")
+    check("[collect] chest flag set in the save: " + STATUE + " (flag 5, stage number 1)" in log and "[flags]" not in log, "log: a collection is reported, the per-stage flag dump is gone")
     check(all(l.startswith("[guestmod:auto-tracker] [") for l in log.splitlines()), "every line carries the mod and area tags")
+    keys_bin = Path(tempfile.mkdtemp()) / "keys_harness"
+    subprocess.run(["gcc", "-Wall", "-o", str(keys_bin), str(ROOT / "dev" / "keys_harness.c")], check=True)
+    keys_out = subprocess.run([str(keys_bin)], capture_output=True, text=True).stdout
+    check("keys: all passed" in keys_out, "keys: opened key doors are counted per dungeon from the switch bits")
+    # The port refuses a fixed game address outside the base game on every build but the North American one ("outside
+    # verified code/data bounds", tools/recomp/builds.py): code ends at 0x028F0000 and data at 0x104D0000 in what
+    # the mod may name, so none of the mod's sources may hold a game address past that.
+    for src in sorted((ROOT / "src").glob("*.[ch]")):
+        for lit in sorted(set(re.findall(r"\b0x([0-9A-Fa-f]{8})\b", src.read_text()))):
+            v = int(lit, 16)
+            if 0x02000000 <= v < 0x20000000:
+                check(v < 0x028F0000 or 0x10000000 <= v < 0x104D0000, "%s: game address 0x%s is inside the verified range" % (src.name, lit))
     print("all passed")
-
 
 if __name__ == "__main__":
     main()

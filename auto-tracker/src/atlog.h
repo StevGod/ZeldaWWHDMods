@@ -7,8 +7,8 @@
  * Log lines of this mod. The port already starts every guest mod line with "[guestmod:auto-tracker]"; these add the
  * part of the tracker that wrote it, so a line reads "[guestmod:auto-tracker] [collect] ...":
  *   [setup]    checks.bin / collected.bin loading and what the table holds
- *   [chest]    a chest opened in the game and how it compares with the table
- *   [flags]    the stage and chest bits the save shows, when they change
+ *   [chest]    a chest opened in the game that the table does not know
+ *   [salvage]  a salvaged treasure that matches no check of the table
  *   [collect]  a check marked collected, and why
  *   [items]    an item learned from a collected chest
  *   [checks]   the logic result (counts), resets and new files

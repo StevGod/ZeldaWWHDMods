@@ -26,6 +26,33 @@
       "description": "Draws the list of available checks on the TV picture, one location at a time. Tap or click it to move to the next location."
     },
     {
+      "id": "items",
+      "type": "bool",
+      "name": "Show the item tracker",
+      "default": true,
+      "menu": true,
+      "live": true,
+      "section": "Auto Tracker",
+      "description": "Draws a grid of the items you hold (dim when you do not have them yet) at the top right of the picture. Tap it to hide the tracker."
+    },
+    {
+      "id": "toggle",
+      "type": "enum",
+      "name": "Button that shows or hides the tracker",
+      "choices": [
+        "Right stick click",
+        "Left stick click",
+        "Minus",
+        "Plus",
+        "None"
+      ],
+      "default": "Right stick click",
+      "menu": true,
+      "live": true,
+      "section": "Auto Tracker",
+      "description": "Each press goes panel + items, then items only, then hidden. When hidden, tap the small Tracker tab to bring it back."
+    },
+    {
       "id": "scope",
       "type": "enum",
       "name": "Checks to track",
@@ -40,6 +67,36 @@
       "live": true,
       "section": "Auto Tracker",
       "description": "Which locations count as checks. Match your seed's Progression settings: Standard is the randomizer's default, Beginner leaves out puzzle caves and expensive purchases, Everything turns every progression option on, All locations also adds the obscure ones."
+    },
+    {
+      "id": "open_drc",
+      "type": "bool",
+      "name": "Seed: Open Dragon Roost Cavern",
+      "default": false,
+      "menu": true,
+      "live": true,
+      "section": "Auto Tracker",
+      "description": "Switch on if your seed was made with Open Dragon Roost Cavern (the spoiler log says open_drc: true). Then the cavern's first room is reachable from the start."
+    },
+    {
+      "id": "skip_refights",
+      "type": "bool",
+      "name": "Seed: Skip rematch bosses",
+      "default": false,
+      "menu": true,
+      "live": true,
+      "section": "Auto Tracker",
+      "description": "Switch on if your seed was made with Skip Rematch Bosses (the spoiler log says skip_rematch_bosses: true)."
+    },
+    {
+      "id": "swordless",
+      "type": "bool",
+      "name": "Seed: Swordless mode",
+      "default": false,
+      "menu": true,
+      "live": true,
+      "section": "Auto Tracker",
+      "description": "Switch on if your seed was made with Swordless mode (the spoiler log says remove_swords: true)."
     },
     {
       "id": "possible",
@@ -90,11 +147,11 @@
       "id": "watch",
       "type": "bool",
       "name": "Log save flag changes",
-      "default": true,
+      "default": false,
       "menu": true,
       "live": true,
       "section": "Auto Tracker",
-      "description": "Writes a line to wwhd.log whenever a story event or stage flag changes. Used to find which flag each check sets; switch it off if you do not need it."
+      "description": "Writes a line to wwhd.log whenever a story event or stage flag changes. Only needed to find the flag of a check that is not detected yet (then do that check once and read the line); leave it off otherwise."
     }
   ],
   "setup": [

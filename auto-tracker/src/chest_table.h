@@ -28,6 +28,12 @@ typedef struct {
     unsigned char room; /* the sea room (1..49) of the island; the salvage that ends there collects the check */
 } AtTreasure;
 
+typedef struct {
+    unsigned int hash;
+    char stage[8];       /* zero padded: a dungeon stage */
+    unsigned char flag;  /* bit of the stage's item-pickup flags (mItem) */
+} AtItem;
+
 #define AT_CHEST_COUNT 169
 
 static const AtChest at_chests[AT_CHEST_COUNT] = {
@@ -202,10 +208,44 @@ static const AtChest at_chests[AT_CHEST_COUNT] = {
     {0x64FA2149U, {'k', 'e', 'n', 'r', 'o', 'o', 'm', '\0'}, 0, -1, 0x0000}, /* Hyrule Castle - Sword Chamber Chest */
 };
 
-#define AT_EVENT_COUNT 1
+#define AT_EVENT_COUNT 35
 
 static const AtEvent at_events[AT_EVENT_COUNT] = {
     {0x9B12EE68U, {0x0B08, 0x0C40}}, /* Windfall Island - Tott Teach Rhythm */
+    {0x763D6108U, {0x2708, 0x0000}}, /* Dragon Roost Island - Wind Shrine */
+    {0xAFE6A75BU, {0x2702, 0x0000}}, /* Dragon Roost Island - Baito Mail Game */
+    {0x131A65E8U, {0x1B20, 0x0000}}, /* Windfall Island - Kreeb Light the Lighthouse */
+    {0x2E2E3DD1U, {0x2280, 0x0000}}, /* Windfall Island - Linda and Anton */
+    {0xB4468C65U, {0x0B20, 0x0000}}, /* Outset Island - Orca Give 10 Knight's Crests */
+    {0xC0C552FFU, {0x2180, 0x0000}}, /* Dragon Roost Island - Hoskit Give 20 Golden Feathers */
+    {0xC7FFD212U, {0x0F01, 0x0000}}, /* Windfall Island - Auction 40 Rupee */
+    {0x374C176FU, {0x1080, 0x0000}}, /* Windfall Island - Auction 5 Rupee */
+    {0x761708E4U, {0x1040, 0x0000}}, /* Windfall Island - Auction 60 Rupee */
+    {0xD3426D16U, {0x1020, 0x0000}}, /* Windfall Island - Auction 80 Rupee */
+    {0x7743E937U, {0x1340, 0x0000}}, /* Windfall Island - Ivan Catch Killer Bees */
+    {0x5F293057U, {0x1F80, 0x0000}}, /* Windfall Island - Mrs. Marie Catch Killer Bees */
+    {0x3012A69DU, {0x1C08, 0x0000}}, /* Windfall Island - Mrs. Marie 21 Joy Pendant */
+    {0xC042B9CCU, {0x1C04, 0x0000}}, /* Windfall Island - Mrs. Marie 40 Joy Pendant */
+    {0xBC6C1832U, {0xAE03, 0x0000}}, /* Mailbox - Letter from Hoskit's Girlfriend */
+    {0x5BAEAF0EU, {0xAC03, 0x0000}}, /* Mailbox - Letter from Baito's Mother */
+    {0xAF8D8611U, {0x7C03, 0x0000}}, /* Mailbox - Letter from Baito */
+    {0xE96B8E41U, {0xB503, 0x0000}}, /* Mailbox - Letter from Komali's Father */
+    {0x692170B7U, {0x7D03, 0x0000}}, /* Mailbox - Letter Advertising Bombs */
+    {0x2353CBDAU, {0x7A03, 0x0000}}, /* Mailbox - Letter Advertising Rock Spire Shop Ship */
+    {0x4FB36909U, {0xB003, 0x0000}}, /* Mailbox - Beedle's Silver Membership Reward */
+    {0xC89FE8C6U, {0xAF03, 0x0000}}, /* Mailbox - Beedle's Gold Membership Reward */
+    {0xB021EE25U, {0x7B03, 0x0000}}, /* Mailbox - Letter from Orca */
+    {0x12BE4484U, {0x9D03, 0x0000}}, /* Mailbox - Letter from Grandma */
+    {0xFFC176F2U, {0x8B03, 0x0000}}, /* Mailbox - Letter from Aryll */
+    {0x6BC4AB63U, {0xB203, 0x0000}}, /* Mailbox - Letter from Tingle */
+    {0xF463B22DU, {0x6902, 0x0000}}, /* Great Sea - Beedle Shop 20 Rupee Item */
+    {0x01842546U, {0x0F10, 0x0000}}, /* Outset Island - Orca Hit 500 Times */
+    {0xFC8870C9U, {0x0B80, 0x0000}}, /* Windfall Island - Tingle Second Gift */
+    {0x55A8A0DDU, {0x0B80, 0x0000}}, /* Windfall Island - Tingle First Gift */
+    {0x48ADF49BU, {0x6A01, 0x6A08}}, /* Windfall Island - Maggie Free Item */
+    {0xE4A36617U, {0xC510, 0x1420}}, /* Windfall Island - Maggie's Father Give 20 Skull Necklaces */
+    {0xB66FBF4AU, {0x3180, 0x0000}}, /* Two Eye Reef - Big Octo Great Fairy */
+    {0x4C1064CAU, {0x2620, 0x0000}}, /* Windfall Island - Dampa Pig Minigame */
 };
 
 #define AT_TREASURE_COUNT 48
@@ -259,6 +299,21 @@ static const AtTreasure at_treasures[AT_TREASURE_COUNT] = {
     {0x479051EBU, 47}, /* Angular Isles - Sunken Treasure */
     {0x79AE2C60U, 48}, /* Boating Course - Sunken Treasure */
     {0xE9A2BDA1U, 49}, /* Five Star Isles - Sunken Treasure */
+};
+
+#define AT_ITEM_COUNT 10
+
+static const AtItem at_items[AT_ITEM_COUNT] = {
+    {0xE954B98CU, {'M', '_', 'N', 'e', 'w', 'D', '2', '\0'}, 3}, /* Dragon Roost Cavern - Bird's Nest */
+    {0xF7A2EC0BU, {'M', '_', 'D', 'a', 'i', '\0', '\0', '\0'}, 0}, /* Earth Temple - Warp Pot Room Behind Curtain */
+    {0xD75E0838U, {'M', '_', 'D', 'a', 'i', '\0', '\0', '\0'}, 14}, /* Earth Temple - Second Crypt Casket */
+    {0x34AD461DU, {'M', '_', 'D', 'a', 'i', '\0', '\0', '\0'}, 1}, /* Earth Temple - Near Hammer Button Behind Curtain */
+    {0x3CCB7159U, {'M', '_', 'N', 'e', 'w', 'D', '2', '\0'}, 1}, /* Dragon Roost Cavern - Water Jug On Upper Shelf */
+    {0xEDB47778U, {'M', '_', 'N', 'e', 'w', 'D', '2', '\0'}, 0}, /* Dragon Roost Cavern - Pot on Upper Shelf in Pot Room */
+    {0x317DC04DU, {'M', '_', 'N', 'e', 'w', 'D', '2', '\0'}, 6}, /* Dragon Roost Cavern - Boss Stairs Right Pot */
+    {0xE94FD3A4U, {'k', 'i', 'n', 'd', 'a', 'n', '\0', '\0'}, 1}, /* Forbidden Woods - Pot High Above Hollow Tree */
+    {0xA415ABBDU, {'S', 'i', 'r', 'e', 'n', '\0', '\0', '\0'}, 0}, /* Tower of the Gods - Pot Behind Bombable Wall */
+    {0x2D294F6DU, {'S', 'i', 'r', 'e', 'n', '\0', '\0', '\0'}, 1}, /* Tower of the Gods - Eastern Pot in Big Key Chest Room */
 };
 
 #define AT_BOSS_COUNT 6

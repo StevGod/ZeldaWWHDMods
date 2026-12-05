@@ -48,29 +48,13 @@ void tracker_update(void) {
     static TrackerInventory last_exported_inventory;
     static TrackerEquipment last_exported_equipment;
 
-    static unsigned int last_logged_health = 0xFFFF;
-    static unsigned int last_logged_max_health = 0xFFFF;
-    static unsigned int last_logged_rupees = 0xFFFF;
 
     static unsigned int last_exported_health = 0xFFFF;
     static unsigned int last_exported_max_health = 0xFFFF;
     static unsigned int last_exported_rupees = 0xFFFF;
 
-    static int last_grappling_hook = -1;
-    static int last_boomerang = -1;
-    static int last_deku_leaf = -1;
-    static int last_iron_boots = -1;
-    static int last_magic_armor = -1;
-    static int last_heros_bow = -1;
-    static int last_bombs = -1;
-    static int last_hookshot = -1;
-    static int last_skull_hammer = -1;
 
-    static int last_sword_entry = -1;
-    static int last_shield_entry = -1;
 
-    static int last_sword_level = -1;
-    static int last_shield_level = -1;
 
     static int was_connected = 0;
     static int has_exported_state = 0;
@@ -105,94 +89,6 @@ void tracker_update(void) {
     /* Read inventory and equipment. */
     bool inventory_valid = inventory_read(&inventory);
     bool equipment_valid = equipment_read(&equipment);
-
-    /* Log health changes. */
-    if (state.current_health != last_logged_health) {
-        wwhd_log_int("Current health", state.current_health);
-        last_logged_health = state.current_health;
-    }
-
-    if (state.maximum_health != last_logged_max_health) {
-        wwhd_log_int("Maximum health", state.maximum_health);
-        last_logged_max_health = state.maximum_health;
-    }
-
-    /* Log rupee changes. */
-    if (state.rupees != last_logged_rupees) {
-        wwhd_log_int("Rupees", state.rupees);
-        last_logged_rupees = state.rupees;
-    }
-
-    /* Log inventory changes. */
-    if (inventory_valid) {
-        if ((int)inventory.grappling_hook != last_grappling_hook) {
-            wwhd_log_int("Grappling Hook", inventory.grappling_hook);
-            last_grappling_hook = inventory.grappling_hook;
-        }
-
-        if ((int)inventory.boomerang != last_boomerang) {
-            wwhd_log_int("Boomerang", inventory.boomerang);
-            last_boomerang = inventory.boomerang;
-        }
-
-        if ((int)inventory.deku_leaf != last_deku_leaf) {
-            wwhd_log_int("Deku Leaf", inventory.deku_leaf);
-            last_deku_leaf = inventory.deku_leaf;
-        }
-
-        if ((int)inventory.iron_boots != last_iron_boots) {
-            wwhd_log_int("Iron Boots", inventory.iron_boots);
-            last_iron_boots = inventory.iron_boots;
-        }
-
-        if ((int)inventory.magic_armor != last_magic_armor) {
-            wwhd_log_int("Magic Armor", inventory.magic_armor);
-            last_magic_armor = inventory.magic_armor;
-        }
-
-        if ((int)inventory.heros_bow != last_heros_bow) {
-            wwhd_log_int("Hero's Bow", inventory.heros_bow);
-            last_heros_bow = inventory.heros_bow;
-        }
-
-        if ((int)inventory.bombs != last_bombs) {
-            wwhd_log_int("Bombs", inventory.bombs);
-            last_bombs = inventory.bombs;
-        }
-
-        if ((int)inventory.hookshot != last_hookshot) {
-            wwhd_log_int("Hookshot", inventory.hookshot);
-            last_hookshot = inventory.hookshot;
-        }
-
-        if ((int)inventory.skull_hammer != last_skull_hammer) {
-            wwhd_log_int("Skull Hammer", inventory.skull_hammer);
-            last_skull_hammer = inventory.skull_hammer;
-        }
-    }
-
-    /* Log equipment changes. */
-    if (equipment_valid) {
-        if ((int)equipment.sword_entry != last_sword_entry) {
-            wwhd_log_int("Sword equip entry (raw)", equipment.sword_entry);
-            last_sword_entry = equipment.sword_entry;
-        }
-
-        if ((int)equipment.shield_entry != last_shield_entry) {
-            wwhd_log_int("Shield equip entry (raw)", equipment.shield_entry);
-            last_shield_entry = equipment.shield_entry;
-        }
-
-        if ((int)equipment.sword_level != last_sword_level) {
-            wwhd_log_int("Sword level", equipment.sword_level);
-            last_sword_level = equipment.sword_level;
-        }
-
-        if ((int)equipment.shield_level != last_shield_level) {
-            wwhd_log_int("Shield level", equipment.shield_level);
-            last_shield_level = equipment.shield_level;
-        }
-    }
 
     /* Check whether the game state has changed since the last export. */
     bool state_changed =

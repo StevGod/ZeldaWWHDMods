@@ -38,6 +38,7 @@ static void flags_fill_from_save(SaveBytes d, const char* stage, TrackerFlags* o
 
         out->dungeon[i] = d[rec + 0x21];
         out->dungeon_chests[i] = read_save_u32(d, rec);
+        out->dungeon_items[i] = read_save_u32(d, rec + 0x14);
     }
 }
 

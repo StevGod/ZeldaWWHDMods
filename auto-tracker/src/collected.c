@@ -10,13 +10,13 @@
 #include "chest_table.h"
 #endif
 
-#define CT_MAX (AT_CHEST_COUNT + AT_BOSS_COUNT + AT_EVENT_COUNT + AT_TREASURE_COUNT)
+#define CT_MAX (AT_CHEST_COUNT + AT_BOSS_COUNT + AT_EVENT_COUNT + AT_TREASURE_COUNT + AT_ITEM_COUNT)
 #define CT_SAVE_MAX (4 + LG_LOCS * 5)
 #define CT_NO_ITEM 0xFFu
 
 typedef struct {
     unsigned short loc;
-    unsigned char kind; /* 1 chest, 2 boss, 3 story event bits, 4 sunken treasure (flag = its sea room) */
+    unsigned char kind; /* 1 chest, 2 boss, 3 story event bits, 4 sunken treasure (flag = its sea room), 5 dungeon item pickup (flag = bit of mItem) */
     unsigned char flag; /* chest: save flag; boss: dungeon stage record */
     signed char room;   /* chest: only this room (>= 0), or any (-1) */
     unsigned short params; /* chest: low 16 bits of the actor parameters when two chests share a flag and room; 0 = any */
@@ -66,6 +66,24 @@ static bool stage_name_matches(const char* a, const char* b) {
         }
     }
     return true;
+}
+
+/* The item-pickup bit `flag` of a dungeon stage: in the saved record, or in the working copy while the player is inside it. */
+static bool item_pickup_is_set(const TrackerFlags* f, const char* stage, unsigned int flag) {
+    static const char* const names[FLAGS_DUNGEONS] = {"", "M_NewD2", "kindan", "Siren", "M_Dai", "kaze"}; /* stage records 2..7 */
+    unsigned int i;
+
+    for (i = 1; i < FLAGS_DUNGEONS; i++) {
+        if (stage_name_matches(stage, names[i])) {
+            unsigned int bits = f->dungeon_items[i];
+
+            if (stage_name_matches(stage, f->stage)) {
+                bits |= f->items;
+            }
+            return (bits >> flag) & 1u;
+        }
+    }
+    return false;
 }
 
 /* Rebuilds the counts of items found in collected chests. */
@@ -175,7 +193,26 @@ static void collected_load_from_disk(void) {
             }
         }
     }
-    autotracker_log_int("table", "chests, bosses, events and sunken treasures that can be detected: ", (int)collected_total);
+    for (i = 0; i < AT_ITEM_COUNT; i++) {
+        for (j = 0; at_items[i].hash != 0 && j < LG_LOCS; j++) {
+            if (hashes[j] == at_items[i].hash) {
+                CtRec* c = &collected_chest_records[collected_total++];
+                unsigned int k;
+
+                c->loc = (unsigned short)j;
+                c->kind = 5;
+                c->flag = at_items[i].flag;
+                c->room = -1;
+                c->params = 0;
+                for (k = 0; k < 8; k++) {
+                    c->stage[k] = at_items[i].stage[k];
+                }
+                c->selectors[0] = c->selectors[1] = 0;
+                break;
+            }
+        }
+    }
+    autotracker_log_int("table", "chests, bosses, events, sunken treasures and item pickups that can be detected: ", (int)collected_total);
     if (AT_CHEST_COUNT == 0) {
         autotracker_log("table", "this build has no chest table yet (dev/dump_chest_table.py, dev/gen_chest_table.py): only bosses are detected");
     }
@@ -235,24 +272,18 @@ void collected_note_chest(unsigned int params, unsigned int reward, int room) {
     if (!collected_table_loaded) {
         collected_load_from_disk();
     }
-    autotracker_log_hex("chest", "parameters: ", params);
-    autotracker_log_int("chest", "save flag (bit of the stage's chest flags): ", (int)flag);
-    autotracker_log_hex("chest", "item id in the chest: ", reward);
-    autotracker_log_int("chest", "room of the chest: ", room);
     if (!read_stage_flags(&f)) {
         autotracker_log("chest", "save flags not readable right now");
         return;
     }
-    autotracker_log_text("chest", "stage in play: ", f.stage, "");
-    autotracker_log_int("chest", "stage number: ", f.stage_no);
     for (i = 0; i < collected_total; i++) {
         if (collected_chest_records[i].kind == 1 && collected_chest_records[i].flag == flag && stage_name_matches(collected_chest_records[i].stage, f.stage) &&
             (collected_chest_records[i].room < 0 || collected_chest_records[i].room == room) &&
             (collected_chest_records[i].params == 0 || collected_chest_records[i].params == (params & 0xFFFFu))) {
             unsigned short loc = collected_chest_records[i].loc;
 
-            autotracker_log_check_with_values("chest", "matches the check: ", logic_location_name(loc), "table flag ", collected_chest_records[i].flag, "already collected ", collected_done_flags[loc]);
             if (!collected_done_flags[loc] || collected_item_ids[loc] == CT_NO_ITEM) {
+                autotracker_log_text("collect", "chest opened: ", logic_location_name(loc), "");
                 collected_done_flags[loc] = 1;
                 collected_item_ids[loc] = (unsigned char)reward;
                 collected_recount();
@@ -261,8 +292,10 @@ void collected_note_chest(unsigned int params, unsigned int reward, int room) {
             return;
         }
     }
-    autotracker_log_text("chest", "NOT in the built-in table for stage ", f.stage,
-                ": not a tracked check, shares a flag and room with another chest, or the table lacks it");
+    autotracker_log_text("chest", "not in the built-in table, stage ", f.stage, "");
+    autotracker_log_hex("chest", "  parameters: ", params);
+    autotracker_log_int("chest", "  flag: ", (int)flag);
+    autotracker_log_int("chest", "  room: ", room);
 }
 
 /* A treasure was salvaged in sea room `room` (island N is room N): collect its check. */
@@ -272,14 +305,12 @@ void collected_note_salvage(unsigned int save_number, int room) {
     if (!collected_table_loaded) {
         collected_load_from_disk();
     }
-    autotracker_log_int("salvage", "save number (bit + 1 of the chart's flags): ", (int)save_number);
-    autotracker_log_int("salvage", "room of the treasure (from its position on the sea chart): ", room);
     for (i = 0; i < collected_total; i++) {
         CtRec* c = &collected_chest_records[i];
 
         if (c->kind == 4 && c->flag == room) {
-            autotracker_log_text("salvage", "matches the check: ", logic_location_name(c->loc), collected_done_flags[c->loc] ? " (already collected)" : "");
             if (!collected_done_flags[c->loc]) {
+                autotracker_log_text("collect", "sunken treasure: ", logic_location_name(c->loc), "");
                 collected_done_flags[c->loc] = 1;
                 collected_item_ids[c->loc] = CT_NO_ITEM;
                 collected_recount();
@@ -288,7 +319,8 @@ void collected_note_salvage(unsigned int save_number, int room) {
             return;
         }
     }
-    autotracker_log("salvage", "no sunken treasure of the table is in this room");
+    autotracker_log_int("salvage", "no sunken treasure of the table in sea room ", room);
+    autotracker_log_int("salvage", "  chart save number: ", (int)save_number);
 }
 
 bool collected_ready(void) {
@@ -356,11 +388,6 @@ bool collected_update(void) {
             return false;
         }
     }
-    if (!collected_have_last_stage || collected_last_stage.stage_no != f.stage_no || collected_last_stage.chests != f.chests || !stage_name_matches(collected_last_stage.stage, f.stage)) {
-        autotracker_log_text("flags", "stage ", f.stage, "");
-        autotracker_log_int("flags", "  stage number: ", f.stage_no);
-        autotracker_log_hex("flags", "  chest bits: ", f.chests);
-    }
     collected_last_stage = f;
     for (i = 0; i < FLAGS_EVENT_BYTES; i++) {
         collected_last_events[i] = events[i];
@@ -383,6 +410,8 @@ bool collected_update(void) {
             done = (f.dungeon[c->flag - 2] >> 4) & 1u;
         } else if (c->kind == 3) {
             done = event_bits_are_set(events, c->selectors);
+        } else if (c->kind == 5) {
+            done = item_pickup_is_set(&f, c->stage, c->flag);
         }
         if (done) {
             collected_done_flags[c->loc] = 1;
@@ -390,6 +419,8 @@ bool collected_update(void) {
             changed = true;
             if (c->kind == 3) {
                 autotracker_log_check_with_values("collect", "story event bits set: ", logic_location_name(c->loc), "selector 1 ", c->selectors[0], "selector 2 ", c->selectors[1]);
+            } else if (c->kind == 5) {
+                autotracker_log_check_with_values("collect", "item pickup flag set in the save: ", logic_location_name(c->loc), "flag ", c->flag, "stage number ", f.stage_no);
             } else if (c->kind == 1) {
                 autotracker_log_check_with_values("collect", "chest flag set in the save: ", logic_location_name(c->loc), "flag ", c->flag, "stage number ", f.stage_no);
             } else {

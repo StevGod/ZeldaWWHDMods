@@ -4,6 +4,7 @@
     python3 dev/dump_chest_table.py GAME_DIR [--out chest_table.json]
     python3 dev/dump_chest_table.py GAME_DIR --verify chest_table.json     (compare another region's dump)
     python3 dev/dump_chest_table.py GAME_DIR --survey survey.json          (sunken treasures and item actors, raw entries)
+    python3 dev/dump_chest_table.py GAME_DIR --doors doors.json            (every door of the five dungeons, raw entries)
 
 GAME_DIR is the extracted game (the folder with code/, content/ and meta/). The result lists, for each chest, the stage it
 is in and its save flag: bit (params >> 7) & 0x1F of that stage's chest flags. Those come from the game's own stage data
@@ -266,6 +267,111 @@ def survey(read):
     return rows
 
 
+DOOR_STAGES = ("M_NewD2", "kindan", "Siren", "M_Dai", "kaze")  # Dragon Roost, Forbidden Woods, Tower of the Gods, Earth, Wind
+DOOR_NAME = re.compile(r"knob|door|kagi|lock|key", re.I)
+DOOR_CHUNK = re.compile(r"^(door|tgdr|tgsc|doo)", re.I)
+
+
+def door_survey(read, stages=DOOR_STAGES, max_room=40):
+    """{stage: {room: {"chunks": {tag: [count, entry size]}, "doors": [raw entries], "names": {actor name: count}}}}.
+
+    Doors are the entries of the door chunks (Door, TGDR, TGSC; the entry size is worked out from the chunk offsets) and the
+    actor entries named like a door or a lock. Each is listed raw (the entry's bytes, and its first eight bytes as text) so
+    that the key-locked ones and their switch numbers can be read. `chunks` lists every chunk of the room.
+    """
+    game = Game(read)
+    result = {}
+    for stage in stages:
+        files = [("Stage", "content/Common/Stage/%s_Stage.szs@YAZ0@SARC@Stage.bfres@BFRES@stage.dzs" % stage)]
+        files += [(str(n), "content/Common/Stage/%s_Room%d.szs@YAZ0@SARC@Room%d.bfres@BFRES@room.dzr" % (stage, n, n)) for n in range(max_room + 1)]
+        rooms = {}
+        for label, path in files:
+            d = game.fetch(path)
+            if not d or len(d) < 4:
+                continue
+            n = be32(d, 0)
+            if n > 256 or 4 + 12 * n > len(d):
+                continue
+            table = [(d[4 + 12 * i:8 + 12 * i].decode("latin1"), be32(d, 8 + 12 * i), be32(d, 12 + 12 * i)) for i in range(n)]
+            starts = sorted({s for _, c, s in table if c and s < len(d)} | {len(d)})
+            doors, names, chunks = [], {}, {}
+            for tag, count, start in table:
+                if not count or count > 4096 or start >= len(d):
+                    continue
+                end = next((s for s in starts if s > start), len(d))
+                size = 0x24 if tag.startswith(("SCO", "TGSC")) else (end - start) // count
+                chunks[tag] = [count, size]
+                if size < 0x10:
+                    continue
+                is_actor = tag[:3] in ACTOR_TAGS and not DOOR_CHUNK.match(tag)
+                for k in range(count):
+                    o = start + k * size
+                    if o + size > len(d):
+                        break
+                    name = d[o:o + 8].split(b"\0")[0].decode("latin1", "replace")
+                    if is_actor:
+                        names[name] = names.get(name, 0) + 1
+                    if DOOR_CHUNK.match(tag) or (is_actor and DOOR_NAME.search(name)):
+                        row = {"tag": tag, "offset": o, "name": name, "raw": d[o:o + size].hex()}
+                        if size >= 0x20:
+                            x, y, z = struct.unpack_from(">fff", d, o + 12)
+                            row["params"] = "0x%08X" % be32(d, o + 8)
+                            row["pos"] = [round(x), round(y), round(z)]
+                        doors.append(row)
+            rooms[label] = {"chunks": chunks, "doors": doors, "names": names}
+        result[stage] = rooms
+    return result
+
+
+EVENT_NEEDLES = (0x0B08, 0x0C40)  # the story event bits of "Tott Teach Rhythm", worked out in the game: where the file stores them
+EVENT_WINDOW = (0x80, 0x60)       # bytes before and after the item of an event location
+
+
+def event_survey(read):
+    """{file: {"size", "header", "tables", "locations": [...], "needles": {...}}} for the event scripts that hold event locations.
+
+    Raw bytes only. `header` is the first 16 words of the file; `tables` the first 0x100 bytes at each table the header
+    points to; each location lists the bytes around its item and around its name; `needles` where the story event bits
+    of "Tott Teach Rhythm" (the two selectors confirmed in the game) occur in the file, so that the way the file stores
+    event flags can be read off.
+    """
+    game = Game(read)
+    files = {}
+    for name, path, offset, name_offset in getattr(locdata, "EVENTS", []):
+        key = path.split("@")[0].rsplit("/", 1)[-1] + " " + path.rsplit("@", 1)[-1]
+        data = game.fetch(path)
+        entry = files.get(key)
+        if entry is None:
+            entry = {"size": len(data) if data else 0, "locations": []}
+            files[key] = entry
+            if data and len(data) >= 64:
+                words = [be32(data, 4 * i) for i in range(16)]
+                entry["header"] = ["0x%X" % w for w in words]
+                entry["tables"] = {"0x%X" % words[i]: data[words[i]:words[i] + 0x100].hex() for i in range(0, 14, 2)
+                                   if 0 < words[i] < len(data)}
+                entry["needles"] = {}
+                for needle in EVENT_NEEDLES:
+                    hits = []
+                    for width, fmt in ((2, ">H"), (4, ">I")):
+                        raw = struct.pack(fmt, needle)
+                        pos = data.find(raw)
+                        while pos >= 0 and len(hits) < 24:
+                            hits.append({"offset": pos, "width": width, "bytes": data[max(0, pos - 24):pos + 24].hex()})
+                            pos = data.find(raw, pos + 1)
+                    entry["needles"]["0x%04X" % needle] = hits
+        row = {"name": name, "offset": offset, "name_offset": name_offset}
+        if data and offset < len(data):
+            row["item_window"] = data[max(0, offset - EVENT_WINDOW[0]):offset + EVENT_WINDOW[1]].hex()
+            row["item_window_start"] = max(0, offset - EVENT_WINDOW[0])
+        if data and name_offset and name_offset < len(data):
+            row["name_window"] = data[max(0, name_offset - 0x40):name_offset + 0x80].hex()
+            row["name_window_start"] = max(0, name_offset - 0x40)
+        if not data:
+            row["why"] = "file not readable"
+        entry["locations"].append(row)
+    return files
+
+
 def compare(table, other):
     """Differences between two tables, as lines of text."""
     mine = {c["name"]: c for c in table["chests"]}
@@ -285,6 +391,8 @@ def main():
     ap.add_argument("game", help="the extracted game folder (code/, content/, meta/)")
     ap.add_argument("--out", default="chest_table.json")
     ap.add_argument("--survey", help="write the raw entries of the sunken treasures and item actors to this file instead")
+    ap.add_argument("--doors", help="write the raw door entries of the five dungeons to this file instead")
+    ap.add_argument("--events", help="write the raw event-script data of the event locations to this file instead")
     ap.add_argument("--verify", help="a chest_table.json to compare this game folder against")
     args = ap.parse_args()
     if not os.path.isdir(os.path.join(args.game, "content")):
@@ -294,6 +402,18 @@ def main():
         with open(os.path.join(args.game, *rel.split("/")), "rb") as f:
             return f.read()
 
+    if args.doors:
+        result = door_survey(read)
+        with open(args.doors, "w") as f:
+            json.dump(result, f, indent=1)
+        print("Wrote %s: %s" % (args.doors, ", ".join("%s %d rooms %d doors" % (s, len(r), sum(len(v["doors"]) for v in r.values())) for s, r in result.items())))
+        return 0
+    if args.events:
+        result = event_survey(read)
+        with open(args.events, "w") as f:
+            json.dump(result, f, indent=1)
+        print("Wrote %s: %s" % (args.events, ", ".join("%s %d bytes %d locations" % (k, v["size"], len(v["locations"])) for k, v in result.items())))
+        return 0
     if args.survey:
         rows = survey(read)
         with open(args.survey, "w") as f:

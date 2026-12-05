@@ -18,7 +18,7 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from gen_logic import SETTINGS, TRACKED, norm  # noqa: E402  (the assumed settings and the item list)
+from gen_logic import OFF_ITEM, SETTINGS, SWITCHABLE, TRACKED, norm  # noqa: E402  (the assumed settings and the item list)
 
 port = Path(sys.argv[1])
 cases = int(sys.argv[2]) if len(sys.argv) > 2 else 60
@@ -48,6 +48,9 @@ def to_python(text):
             return f"C('Hearts',{m.group('h')})"
         if m.group("ev") is not None:
             return f"E({norm(m.group('ev'))!r})"
+        if m.group("set") in SWITCHABLE:
+            on = (m.group("op") == "==") == (m.group("val") == "true")
+            return f"C({m.group('set') if on else OFF_ITEM[m.group('set')]!r},1)"
         if m.group("set"):
             res = SETTINGS[m.group("set")] == (m.group("val") == "true")
             return str(res if m.group("op") == "==" else not res)

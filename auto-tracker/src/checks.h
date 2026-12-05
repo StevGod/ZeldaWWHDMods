@@ -31,6 +31,9 @@ unsigned int checks_region_total(unsigned int r);
 unsigned int checks_region_available(unsigned int r);
 unsigned int checks_region_possible(unsigned int r);
 
+/* How many of LG_ item i the save proves (0 when nothing is loaded or i is out of range). */
+int checks_item(unsigned int i);
+
 /* Increases whenever the answers above may have changed. */
 unsigned int checks_revision(void);
 

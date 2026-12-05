@@ -2,9 +2,8 @@
 #include "atlog.h"
 
 /*
- * Logs which save flags change while you play. Doing a check once then shows which flag it sets:
+ * Logs which save flags change while you play (off unless the option is switched on; the checks that already have a flag do not need it). Doing a check once then shows which flag it sets:
  *   [watch] event bit set: selector 0x1A04 (byte 26, mask 0x04) in stage sea
- *   [watch] switch bit set: 37 in stage M_NewD2
  * "selector" is the form wwhd_save_event_test() takes (event byte in the high byte, mask in the low byte).
  *   [watch] save byte 0x1A5: 0x00000000 -> 0x00000002 in stage sea
  * Changes caused by moving to another stage are not logged; the first frame of a stage only takes a baseline.
@@ -19,7 +18,7 @@ static unsigned char watch_player_changes[FLAGS_PLAYER_BYTES];
 static bool watch_have_events;
 static bool watch_have_flags;
 static unsigned long long watch_option_revision = 0xFFFFFFFFFFFFFFFFull;
-static int watch_enabled = 1;
+static int watch_enabled = 0;
 
 static void log_watch_line(const char* what, unsigned int number, const char* detail, unsigned int detail_number, const char* stage) {
     char line[AT_LOG_MAX];
@@ -64,7 +63,7 @@ static bool same_stage_name(const char* a, const char* b) {
 }
 
 void flag_watch_compare(const unsigned char* events, const unsigned char* player, const TrackerFlags* flags) {
-    unsigned int i, bit, k;
+    unsigned int i, bit;
     bool same_stage = watch_have_flags && same_stage_name(watch_flags.stage, flags->stage);
 
     if (watch_have_events) {
@@ -112,9 +111,6 @@ void flag_watch_compare(const unsigned char* events, const unsigned char* player
     }
     if (same_stage) {
         log_changed_bits("chest", watch_flags.chests, flags->chests, 0, flags->stage);
-        for (k = 0; k < 4; k++) {
-            log_changed_bits("switch", watch_flags.switches[k], flags->switches[k], 32 * k, flags->stage);
-        }
         log_changed_bits("item", watch_flags.items, flags->items, 0, flags->stage);
     }
     for (i = 0; i < FLAGS_EVENT_BYTES; i++) {
@@ -136,7 +132,7 @@ void flag_watch_update(void) {
 
     if (revision != watch_option_revision) {
         watch_option_revision = revision;
-        watch_enabled = wwhd_config_bool("watch", 1);
+        watch_enabled = wwhd_config_bool("watch", 0);
         watch_have_events = false;
         watch_have_flags = false;
     }
